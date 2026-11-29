@@ -120,7 +120,11 @@ def bring_to_front(hwnd):
         win32gui.SetForegroundWindow(hwnd)
     except Exception:
         pass
-    time.sleep(0.3)
+    for _ in range(12):  # up to 0.36 s, but it goes on the moment the window IS in front (was a fixed 0.3 s)
+        if win32gui.GetForegroundWindow() == hwnd:
+            time.sleep(0.05)
+            return True
+        time.sleep(0.03)
     return win32gui.GetForegroundWindow() == hwnd
 
 # ---------- Browser tabs, read with the screen-reader API (no flipping through tabs) ----------
@@ -398,18 +402,33 @@ def open_folder(name, open_with="vscode"):
     if open_with == "explorer" or not os.path.exists(VSCODE):
         os.startfile(folder)
     else:
+        project = os.path.basename(folder).lower()
+
+        def its_window():
+            return [w for w in open_windows() if "visual studio code" in w[3].lower() and project in w[3].lower()]
+        found = its_window()
+        if found:  # already open: it just comes to the front (no waiting for VS Code at all)
+            win32gui.ShowWindow(found[0][0], win32con.SW_MAXIMIZE)
+            bring_to_front(found[0][0])
+            return f"{folder} was already open in VS Code: brought it to the front."
         env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
         subprocess.Popen([VSCODE, folder], env=env)
-        project = os.path.basename(folder).lower()
-        for _ in range(30):  # wait up to 15 seconds for its window
-            time.sleep(0.5)
-            found = [w for w in open_windows() if "visual studio code" in w[3].lower() and project in w[3].lower()]
-            if found:
-                win32gui.ShowWindow(found[0][0], win32con.SW_MAXIMIZE)  # full size
-                bring_to_front(found[0][0])
-                break
-        else:
-            return f"Tried to open {folder} in VS Code, but no VS Code window showed up. Say it didn't open."
+
+        def finish():
+            # VS Code takes 2-4 s to show its window: the answer doesn't wait for it any more (speed pass).
+            # The window is made full size when it appears; if it never does, they're told.
+            for _ in range(75):  # up to 15 seconds
+                time.sleep(0.2)
+                found = its_window()
+                if found:
+                    win32gui.ShowWindow(found[0][0], win32con.SW_MAXIMIZE)  # full size
+                    bring_to_front(found[0][0])
+                    return
+            import state
+            state.alerts.append(f"Heads up: {os.path.basename(folder)} didn't open in VS Code, no window showed up.")
+        threading.Thread(target=finish, daemon=True).start()
+        others = f" Other matches: {', '.join(matches[1:3])}." if len(matches) > 1 else ""
+        return f"Opening {folder} in VS Code (its window is coming up).{others}"
     others = f" Other matches: {', '.join(matches[1:3])}." if len(matches) > 1 else ""
     return f"Opened {folder} in {'File Explorer' if open_with == 'explorer' else 'VS Code'}.{others}"
 
@@ -440,7 +459,7 @@ def whatsapp_chat(name, message="", send=False, phone=""):
             hwnd = whatsapp_window()
             if hwnd:
                 break
-        time.sleep(2)  # let it finish loading
+        whatsapp_loaded(hwnd)  # (goes on the moment its chat list shows; it used to wait a fixed 2 s)
     if not hwnd or not bring_to_front(hwnd):
         return "Couldn't bring WhatsApp to the front."
     # Search, then LOOK at the results before opening anything (it used to press Enter blindly and
@@ -449,7 +468,7 @@ def whatsapp_chat(name, message="", send=False, phone=""):
     for search in [name] + name_variants(name):
         whatsapp_search(search)
         tried.append(search)
-        results = whatsapp_results(hwnd)
+        results = whatsapp_found(hwnd, name)
         if results or results is None:
             break
     if results is None:
@@ -458,11 +477,15 @@ def whatsapp_chat(name, message="", send=False, phone=""):
                 "so nothing was opened. Tell them exactly that and to try again in a minute.")
     if results and same_person(name, results[0]):
         tap(0x0D)             # Enter: open the top result, which we checked is the right person
-        time.sleep(1 if message else 0.4)
         if message:
+            if not whatsapp_box_ready(hwnd):  # (types the moment the chat's message box is there)
+                time.sleep(0.6)
             type_text(message)
             if send:
+                time.sleep(0.15)
                 tap(0x0D)
+        else:
+            time.sleep(0.3)
         result = f"Opened the WhatsApp chat with {results[0]}"
         return result + (" and sent the message." if message and send else " (message typed, not sent)." if message else ".")
     tap(0x1B)  # Esc: clear the search, open nothing
@@ -474,10 +497,123 @@ def whatsapp_chat(name, message="", send=False, phone=""):
 
 def whatsapp_search(text):
     tap_keys(0x11, 0x46)  # ctrl+f: search chats
-    time.sleep(0.6)
+    time.sleep(0.35)
     tap_keys(0x11, 0x41)  # ctrl+a: clear an old search
     type_text(text)
-    time.sleep(1.1)       # wait for results
+
+# ---- Reading WhatsApp's search results FAST (speed pass, 2026-11-29) ----
+# Windows' own text reader (reader.py) reads the left side of the window in ~0.15 s on the laptop; the AI
+# picture reader took 1.2-3 s and a fixed 1.1 s wait came before it. Now it's read again and again from the
+# moment the name is typed, and the chat opens the moment the top result is that person (WhatsApp itself
+# needs ~1 s to search). The AI reader is only the backup (a laptop with no reading language installed).
+WHATSAPP_SIDE = 0.45  # the chat list is the left part of the window
+
+def whatsapp_picture(hwnd, left_part=WHATSAPP_SIDE, right_part=None):
+    import overlay
+    with overlay.real_pixels():  # (real pixels on a scaled screen)
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+        wide = right - left
+        if right_part:
+            return ImageGrab.grab(bbox=(left + int(wide * (1 - right_part)), top, right, bottom), all_screens=True)
+        return ImageGrab.grab(bbox=(left, top, left + int(wide * left_part), bottom), all_screens=True)
+
+NOTHING_FOUND = re.compile(r"no chats,? contacts", re.I)
+FILTERS = {"all", "unread", "favourites", "favorites", "groups"}  # the chips above the list
+SECTIONS = {"chats", "contacts", "messages", "groups", "groups in common", "other contacts", "channels"}
+WHEN = re.compile(r"^(?:\d{1,2}[:.]\d{2}\s*(?:am|pm)?|yesterday|today|\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{2,4}|"
+                  r"monday|tuesday|wednesday|thursday|friday|saturday|sunday)$", re.I)
+
+def names_in_list(lines, width):
+    # The names in WhatsApp's list, top first, from the reader's lines [(words, left, top, right, bottom)].
+    # A row is its name with a preview line right under it; headers ("Chats", "Groups in common") sit further
+    # left, times further right. [] = WhatsApp says it found nothing.
+    if NOTHING_FOUND.search(" ".join(l[0] for l in lines)):
+        return []
+    chips = [l for l in lines if l[0].lower() in FILTERS]
+    below = max((l[4] for l in chips), default=0)
+    rows = [l for l in lines if l[2] > below + 8 and width * 0.1 < l[1] < width * 0.6
+            and not WHEN.match(l[0]) and l[0].lower() not in SECTIONS]
+    if not rows:
+        return []
+    # The top row's name sets the column the names start in (rows found inside MESSAGES sit further left:
+    # going by "where most lines start" once read a list of those as the results)
+    column = rows[0][1]
+    tall = sorted(l[4] - l[2] for l in rows)[len(rows) // 2] or 16
+    rows = [l for l in rows if abs(l[1] - column) <= tall]
+    names, last_top = [], -1000
+    for words, left, top, right, bottom in rows:
+        if top - last_top < tall * 2.6:
+            continue  # (the preview line under a name)
+        names.append(" ".join(words.split()).strip(" .*-\"'"))
+        last_top = top
+    return [n for n in names if n][:5]
+
+def whatsapp_found(hwnd, name):
+    # What WhatsApp's search shows for 'name' (typed a moment ago): [names] top first, [] = nothing found,
+    # None = couldn't look at all. Returns the moment the top result is that person.
+    import reader
+    typed, last, old_list = time.time(), "never", None
+    while True:
+        time.sleep(0.12)
+        try:
+            lines = reader.lines(whatsapp_picture(hwnd))
+        except Exception:
+            lines = None  # (the window can't be pictured)
+        if lines is None:
+            time.sleep(max(0, 1.1 - (time.time() - typed)))
+            return whatsapp_results(hwnd)  # the AI eyes (slower)
+        names = names_in_list(lines, whatsapp_picture_width(hwnd))
+        waited = time.time() - typed
+        if names and same_person(name, names[0]):
+            return names
+        if old_list is None:
+            old_list = names  # what was on screen BEFORE WhatsApp searched (its normal chat list)
+        # Right after typing, that old list is still showing: something else only counts once the list has
+        # changed and settled (a slow search was once reported as "no such chat" with the old list's names)
+        settled = names == last and (names != old_list or waited > 2.4)
+        if (waited >= 1.3 and settled) or waited > 3.2:
+            return names
+        last = names
+
+def whatsapp_picture_width(hwnd):
+    import overlay
+    with overlay.real_pixels():
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+    return int((right - left) * WHATSAPP_SIDE)
+
+def whatsapp_loaded(hwnd, longest=6.0):
+    # WhatsApp was just started: wait until its chat list is really on screen (the filter chips show)
+    import reader
+    end = time.time() + longest
+    while hwnd and time.time() < end:
+        try:
+            lines = reader.lines(whatsapp_picture(hwnd))
+        except Exception:
+            lines = None
+        if lines is None:
+            time.sleep(2)  # (can't read pictures here: the old fixed wait)
+            return
+        if any(l[0].lower() in FILTERS for l in lines):
+            time.sleep(0.2)
+            return
+        time.sleep(0.2)
+
+def whatsapp_box_ready(hwnd, longest=1.6):
+    # True the moment the opened chat shows its "Type a message" box (so typing can start at once)
+    import reader
+    end = time.time() + longest
+    while time.time() < end:
+        try:
+            lines = reader.lines(whatsapp_picture(hwnd, right_part=0.7))
+        except Exception:
+            lines = None
+        if lines is None:
+            return False
+        if any("type a message" in l[0].lower() for l in lines[-6:]):
+            time.sleep(0.1)
+            return True
+        time.sleep(0.1)
+    return False
 
 def whatsapp_results(hwnd):
     # The chat names WhatsApp's search shows (top first), read by looking at the window

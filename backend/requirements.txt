@@ -27,3 +27,7 @@ webauthn  # fingerprint (passkey) to open the phone app
 aiortc  # the phone's direct link (WebRTC): typing/touch/screen without going through Paris
 pyflakes  # self_test.py: finds names used without being defined
 segno  # QR codes for pairing the phone (pure Python, tiny)
+winrt-Windows.Media.Ocr
+winrt-Windows.Graphics.Imaging
+winrt-Windows.Storage.Streams
+winrt-Windows.Globalization

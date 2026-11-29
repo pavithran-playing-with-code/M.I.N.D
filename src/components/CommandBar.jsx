@@ -37,7 +37,14 @@ export default function CommandBar({ disabled, onSend }) {
         ref={box}
         rows={1}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          // (typing has started: Mind opens its brain connection now, so Enter is answered sooner)
+          if (Date.now() - (window.mindTypingTold || 0) > 5000) {
+            window.mindTypingTold = Date.now()
+            fetch('/api/typing', { method: 'POST' }).catch(() => {})
+          }
+        }}
         onKeyDown={keyDown}
         placeholder={disabled ? 'M.I.N.D is offline' : 'Tell me…'}
         disabled={disabled}

@@ -77,7 +77,11 @@ def open_page(url, account="", quiet=False):
             if isinstance(found, str):
                 return found
             folder = found[0]
-        if pc.open_quietly(url, folder):
+        import hud
+        if hud.chrome_path():
+            # Chrome needs 2-3 s to show the tab and give your window back: that runs behind, the answer
+            # ("Playing X") comes at once (speed pass)
+            threading.Thread(target=pc.open_quietly, args=(url, folder), daemon=True).start()
             return None
     return pc.open_in_browser(url, account)  # in Chrome (not Windows' default browser, Edge)
 
@@ -122,8 +126,9 @@ def whatsapp_chat(name, message="", send=False, paste_copied=False):
     else:
         result = pc.whatsapp_chat(name, message, send in (True, "true", "yes"), phone)
     if "sent the message" in result or "pressed Enter" in result:
-        time.sleep(1.2)       # let the message go out, then put your work back in front
-        pc.give_back(mine)    # (not sent = WhatsApp stays in front so you can check it)
+        # Let the message go out, then put your work back in front (not sent = WhatsApp stays in front so
+        # you can check it). In the background: the answer doesn't wait a second for it.
+        threading.Timer(1.0, pc.give_back, args=(mine,)).start()
     return result
 
 # Where to type is not part of the message: "type what's next in this chat" typed "What's next in this chat"
@@ -344,13 +349,18 @@ def play_youtube(query, account=""):
         going = resume_music()
         if going:
             return going
-    page =urllib.request.Request(
+    page = urllib.request.Request(
         "https://www.youtube.com/results?search_query=" + quote_plus(query),
-        headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"})
+        headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en", "Accept-Encoding": "gzip"})
     html = ""
     for _ in range(2):  # (a dropped request on a shaky connection used to fail the whole ask: try twice)
         try:
-            html = urllib.request.urlopen(page, timeout=5).read().decode("utf-8", "ignore")
+            with urllib.request.urlopen(page, timeout=5) as answer:
+                raw = answer.read()
+                if answer.headers.get("Content-Encoding") == "gzip":  # (squeezed: a much smaller download)
+                    import gzip
+                    raw = gzip.decompress(raw)
+            html = raw.decode("utf-8", "ignore")
             break
         except OSError:
             pass

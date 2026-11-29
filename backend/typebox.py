@@ -39,6 +39,21 @@ def show(where):
     warm()
     asks.put(("show", where))
 
+# While you type, the connection to the brain is opened already (at most every 5 s), so your message is
+# answered ~1 s sooner when you press Enter (speed pass, 2026-11-29)
+readied = [0.0]
+
+def get_brain_ready():
+    import time
+    if time.time() - readied[0] < 5:
+        return
+    readied[0] = time.time()
+    try:
+        import live_brain
+        live_brain.warm()
+    except Exception:
+        pass
+
 def warm():
     # Build the (hidden) box now, so the first click is instant too
     global worker
@@ -110,6 +125,7 @@ def run():
         box["close"] = True
 
     def key(event):
+        get_brain_ready()
         if not box["typing"] and event.keysym not in ("Return", "Escape"):
             box["typing"] = True
             entry.delete("1.0", "end")  # the grey hint goes away

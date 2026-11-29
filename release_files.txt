@@ -48,6 +48,7 @@ backend/phone.py
 backend/phone_door.py
 backend/phone_setup.py
 backend/prefetch.py
+backend/reader.py
 backend/remote.py
 backend/requirements-lock.txt
 backend/requirements.txt
@@ -78,7 +79,7 @@ backend/writing.py
 desktop/main.cjs
 desktop/preload.cjs
 dist/assets/index-6WvFiXsT.css
-dist/assets/index-DPo__zVi.js
+dist/assets/index-BfQJubVT.js
 dist/favicon.png
 dist/index.html
 eslint.config.js

@@ -1,5 +1,5 @@
 {
-  "version": 35,
-  "date": "2026-11-28",
-  "notes": "Double-click anywhere on the screen closes the text beside the floating reactor"
+  "version": 36,
+  "date": "2026-11-29",
+  "notes": "Much faster: a WhatsApp chat opens in about 2 seconds (it was 6 or more), opening a project or a song answers at once, and typed messages are answered about a second sooner"
 }

@@ -440,6 +440,13 @@ def orb_clicked():
     floating.single_click()  # same as a click on the floating reactor (2nd click closes the little box)
     return {"ok": True}
 
+@app.post("/api/typing")
+def typing_started():
+    # They started typing in the HUD's box: the brain connection opens now, so the answer comes ~1 s sooner
+    import typebox
+    typebox.get_brain_ready()
+    return {"ok": True}
+
 # ---------- Side panel info ----------
 class Location(BaseModel):
     lat: float

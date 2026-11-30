@@ -1,5 +1,5 @@
 {
-  "version": 37,
+  "version": 38,
   "date": "2026-11-30",
-  "notes": "The colour you pick now changes the phone app and the floating reactor too; 'what can you do' shows tiles to tap instead of long text"
+  "notes": "A cleaner Control Center: every setting is a simple row with a real on/off switch"
 }

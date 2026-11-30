@@ -1588,41 +1588,46 @@
 .cc-readout { min-width: 0; font-size: 14px; color: var(--cyan); text-align: right; }
 .cc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 16px 0; scrollbar-width: thin; scrollbar-color: rgba(var(--cyan-rgb), 0.3) transparent; animation: cc-fade 0.14s ease-out; }
 .cc-empty { padding: 14px 4px; font-size: 15px; color: var(--muted); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 10px; }
-.tile {
+/* Settings are rows: icon, name, and its control on the right (a real switch, pills, a stepper or a box).
+   Their classes start with cc- so no other part of the HUD can restyle them (the 2048 game's ".tile" once did). */
+.cc-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.cc-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 66px;
-  padding: 11px 13px;
-  font: inherit;
+  min-height: 58px;
+  padding: 9px 14px;
+  font-family: var(--font-body);
+  font-size: 15px;
+  letter-spacing: 0;
   text-align: left;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid transparent;
-  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
   transition: background 0.14s, border-color 0.14s;
 }
-button.tile { cursor: pointer; }
-button.tile:hover { background: rgba(255, 255, 255, 0.075); }
-button.tile:active { background: rgba(255, 255, 255, 0.1); }
-.tile.wide { grid-column: 1 / -1; }
-.tile.on { background: rgba(var(--cyan-rgb), 0.13); border-color: rgba(var(--cyan-rgb), 0.28); }
-button.tile.on:hover { background: rgba(var(--cyan-rgb), 0.18); }
-.tile.warn { background: rgba(255, 77, 94, 0.14); border-color: rgba(255, 77, 94, 0.4); }
-.tile-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; color: var(--muted); background: rgba(255, 255, 255, 0.06); border-radius: 50%; transition: background 0.14s, color 0.14s; }
-.tile.on .tile-icon { color: #04121b; background: var(--cyan); }
-.tile.on .tile-icon .icon path { fill-opacity: 0; }
-.tile-words { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.tile-words b { font-size: 15.5px; font-weight: 600; line-height: 1.2; color: var(--text); }
-.tile-words small { font-size: 13px; line-height: 1.25; color: var(--muted); }
-.switch-light { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); transition: background 0.14s, box-shadow 0.14s; }
-.tile.on .switch-light { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
-.pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
-.pill {
-  padding: 5px 12px;
-  font: inherit;
+button.cc-row { cursor: pointer; }
+button.cc-row:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(var(--cyan-rgb), 0.25); }
+button.cc-row:active { background: rgba(255, 255, 255, 0.1); }
+.cc-row.wide { grid-column: 1 / -1; }
+.cc-row.warn { background: rgba(255, 77, 94, 0.14); border-color: rgba(255, 77, 94, 0.4); }
+.cc-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; color: var(--muted); background: rgba(255, 255, 255, 0.05); border-radius: 10px; transition: background 0.14s, color 0.14s; }
+.cc-row.on .cc-icon { color: var(--cyan); background: rgba(var(--cyan-rgb), 0.14); }
+.cc-words { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-words b { font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--text); }
+.cc-words small { font-size: 12.5px; line-height: 1.25; color: var(--muted); }
+/* The on/off switch: a track with a knob that slides (it used to be a tiny dot nobody could read) */
+.cc-switch { flex: none; position: relative; width: 42px; height: 24px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); transition: background 0.16s; }
+.cc-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #c9d6de; transition: transform 0.16s, background 0.16s; }
+.cc-row.on .cc-switch { background: var(--cyan); }
+.cc-row.on .cc-switch::after { transform: translateX(18px); background: #04121b; }
+.cc-pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.cc-pill {
+  padding: 5px 13px;
+  font-family: var(--font-body);
   font-size: 14px;
+  letter-spacing: 0;
   color: var(--text);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid transparent;
@@ -1630,14 +1635,14 @@ button.tile.on:hover { background: rgba(var(--cyan-rgb), 0.18); }
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
-.pill:hover { background: rgba(255, 255, 255, 0.12); }
-.pill.on { color: #04121b; font-weight: 600; background: var(--cyan); }
-.pill.danger { color: #ff8b97; }
-.pill.danger:hover { color: #fff; background: rgba(255, 77, 94, 0.55); }
-.tile select, .tile input:not([type='checkbox']) {
+.cc-pill:hover { background: rgba(255, 255, 255, 0.12); }
+.cc-pill.on { color: #04121b; font-weight: 600; background: var(--cyan); }
+.cc-pill.danger { color: #ff8b97; }
+.cc-pill.danger:hover { color: #fff; background: rgba(255, 77, 94, 0.55); }
+.cc-row select, .cc-row input:not([type='checkbox']) {
   width: min(340px, 45%);
   padding: 7px 11px;
-  font: inherit;
+  font-family: var(--font-body);
   font-size: 15px;
   color: var(--text);
   background: rgba(255, 255, 255, 0.07);
@@ -1645,12 +1650,12 @@ button.tile.on:hover { background: rgba(var(--cyan-rgb), 0.18); }
   border-radius: 9px;
   outline: none;
 }
-.tile select option { background: #081420; }
-.tile select:focus, .tile input:focus { background: rgba(255, 255, 255, 0.12); }
-.tile .stepper { flex: none; display: flex; align-items: center; gap: 3px; }
-.tile .stepper strong { min-width: 30px; text-align: center; font-size: 16px; font-weight: 600; color: var(--text); }
-.tile .stepper button { width: 28px; height: 28px; padding: 0; font: inherit; font-size: 18px; line-height: 1; color: var(--text); background: rgba(255, 255, 255, 0.07); border: none; border-radius: 50%; cursor: pointer; transition: background 0.12s; }
-.tile .stepper button:hover { background: rgba(255, 255, 255, 0.15); }
+.cc-row select option { background: #081420; }
+.cc-row select:focus, .cc-row input:focus { background: rgba(255, 255, 255, 0.12); }
+.cc-stepper { flex: none; display: flex; align-items: center; gap: 3px; }
+.cc-stepper strong { min-width: 30px; text-align: center; font-size: 16px; font-weight: 600; color: var(--text); }
+.cc-stepper button { width: 28px; height: 28px; padding: 0; font: inherit; font-size: 18px; line-height: 1; color: var(--text); background: rgba(255, 255, 255, 0.07); border: none; border-radius: 50%; cursor: pointer; transition: background 0.12s; }
+.cc-stepper button:hover { background: rgba(255, 255, 255, 0.15); }
 .clock-offers { display: flex; flex-wrap: wrap; gap: 5px; min-height: 40px; padding: 8px 0; }
 .clock-row { flex: none; }
 @media (max-width: 760px) {
@@ -1658,6 +1663,7 @@ button.tile.on:hover { background: rgba(var(--cyan-rgb), 0.18); }
   .cc-panel { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: 94vh; }
   .cc-items { flex-direction: row; overflow-x: auto; }
   .cc-rail { border-right: none; }
+  .cc-rows { grid-template-columns: 1fr; }
 }
 
 /* ---------- Light on the laptop: rings are ready-made layers the graphics card only turns ---------- */

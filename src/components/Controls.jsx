@@ -38,24 +38,24 @@ const GESTURE_LIST = [
 // One setting
 function Tile({ item, onChange }) {
   const { key, label, hint, kind, value, options, low, high } = item
-  const icon = <span className="tile-icon"><Icon name={SETTING_ICONS[key] || 'sparkles'} size={20} /></span>
-  const words = <span className="tile-words"><b>{label}</b>{hint && <small>{hint}</small>}</span>
+  const icon = <span className="cc-icon"><Icon name={SETTING_ICONS[key] || 'sparkles'} size={20} /></span>
+  const words = <span className="cc-words"><b>{label}</b>{hint && <small>{hint}</small>}</span>
 
   if (kind === 'toggle') {
     return (
-      <button className={`tile ${value ? 'on' : ''}`} role="switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)}>
+      <button className={`cc-row ${value ? 'on' : ''}`} role="switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)}>
         {icon}{words}
-        <i className="switch-light" />
+        <i className="cc-switch" />
       </button>
     )
   }
   if (kind === 'choice' && options.length <= 6) {
     return (
-      <div className="tile wide">
+      <div className="cc-row wide">
         {icon}{words}
-        <span className="pills" role="group" aria-label={label}>
+        <span className="cc-pills" role="group" aria-label={label}>
           {options.map((o) => (
-            <button key={o.value} className={`pill ${o.value === value ? 'on' : ''}`} aria-label={`${label}: ${o.label}`} onClick={() => onChange(o.value)}>{o.label}</button>
+            <button key={o.value} className={`cc-pill ${o.value === value ? 'on' : ''}`} aria-label={`${label}: ${o.label}`} onClick={() => onChange(o.value)}>{o.label}</button>
           ))}
         </span>
       </div>
@@ -63,7 +63,7 @@ function Tile({ item, onChange }) {
   }
   if (kind === 'choice') {
     return (
-      <label className="tile wide">
+      <label className="cc-row wide">
         {icon}{words}
         <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -74,9 +74,9 @@ function Tile({ item, onChange }) {
   if (kind === 'number') {
     const step = (by) => onChange(Math.min(high, Math.max(low, Number(value) + by)))
     return (
-      <div className="tile">
+      <div className="cc-row">
         {icon}{words}
-        <span className="stepper">
+        <span className="cc-stepper">
           <button onClick={() => step(-5)} aria-label={`${label} down`}>‹</button>
           <strong>{value}</strong>
           <button onClick={() => step(5)} aria-label={`${label} up`}>›</button>
@@ -85,7 +85,7 @@ function Tile({ item, onChange }) {
     )
   }
   return (
-    <label className="tile wide">
+    <label className="cc-row wide">
       {icon}{words}
       <input key={value} defaultValue={value} aria-label={label}
         onBlur={(e) => { if (e.target.value.trim() !== value) onChange(e.target.value) }}
@@ -120,19 +120,19 @@ function Clocks({ layout, onLayout, say }) {
           onKeyDown={(e) => { if (e.key === 'Enter' && city.trim()) add(city) }} />
       </label>
       <div className="clock-offers">
-        {offers.map((o) => <button className="pill" key={o} onClick={() => add(o)}>{o}</button>)}
+        {offers.map((o) => <button className="cc-pill" key={o} onClick={() => add(o)}>{o}</button>)}
       </div>
-      <div className="tiles">
+      <div className="cc-rows">
         {clocks.map((c) => {
           const hidden = layout.widgets?.[c.id]?.mode === 'hidden'
           return (
-            <div className={`tile wide ${hidden ? '' : 'on'}`} key={c.id}>
-              <span className="tile-icon"><Icon name="clock" size={20} /></span>
-              <span className="tile-words"><b>{c.city}</b></span>
-              <span className="pills clock-row">
-                <button className="pill" onClick={() => setClocks((old) => old.map((o) => (o.id === c.id ? { ...o, h24: !o.h24 } : o)))} aria-label={`${c.city} 12 or 24 hours`}>{c.h24 ? '24H' : '12H'}</button>
-                <button className="pill" onClick={() => setMode(c.id, hidden ? 'open' : 'hidden')} aria-label={`${hidden ? 'Show' : 'Hide'} ${c.city}`}>{hidden ? 'Show' : 'Hide'}</button>
-                <button className="pill danger" onClick={() => {
+            <div className={`cc-row wide ${hidden ? '' : 'on'}`} key={c.id}>
+              <span className="cc-icon"><Icon name="clock" size={20} /></span>
+              <span className="cc-words"><b>{c.city}</b></span>
+              <span className="cc-pills clock-row">
+                <button className="cc-pill" onClick={() => setClocks((old) => old.map((o) => (o.id === c.id ? { ...o, h24: !o.h24 } : o)))} aria-label={`${c.city} 12 or 24 hours`}>{c.h24 ? '24H' : '12H'}</button>
+                <button className="cc-pill" onClick={() => setMode(c.id, hidden ? 'open' : 'hidden')} aria-label={`${hidden ? 'Show' : 'Hide'} ${c.city}`}>{hidden ? 'Show' : 'Hide'}</button>
+                <button className="cc-pill danger" onClick={() => {
                   setClocks((old) => old.filter((o) => o.id !== c.id))
                   say(`${c.city} removed.`)
                 }} aria-label={`Delete ${c.city}`}>Delete</button>
@@ -203,20 +203,20 @@ export default function Controls({ layout, onLayout, onClose, desktop }) {
           <div className="cc-scroll" key={wanted ? 'search' : open}>
             {!wanted && open === CLOCKS && <Clocks layout={layout} onLayout={onLayout} say={setReadout} />}
             {!wanted && open === GESTURES && (
-              <div className="tiles">
+              <div className="cc-rows">
                 {GESTURE_LIST.map(([icon, what, does]) => (
-                  <div className="tile" key={what}>
-                    <span className="tile-icon"><Icon name={icon} size={20} /></span>
-                    <span className="tile-words"><b>{what}</b><small>{does}</small></span>
+                  <div className="cc-row" key={what}>
+                    <span className="cc-icon"><Icon name={icon} size={20} /></span>
+                    <span className="cc-words"><b>{what}</b><small>{does}</small></span>
                   </div>
                 ))}
               </div>
             )}
             {items && (
-              <div className="tiles">
+              <div className="cc-rows">
                 {items.map((item) => <Tile key={item.key} item={item} onChange={(v) => change(item.key, v)} />)}
                 {!wanted && open === 'Widgets' && (
-                  <button className={`tile ${resetArmed ? 'warn' : ''}`} aria-label="Reset the layout" onClick={() => {
+                  <button className={`cc-row ${resetArmed ? 'warn' : ''}`} aria-label="Reset the layout" onClick={() => {
                     if (!resetArmed) {
                       setResetArmed(true)
                       setReadout('Touch again to put every widget back at the start. Your clocks stay.')
@@ -226,20 +226,20 @@ export default function Controls({ layout, onLayout, onClose, desktop }) {
                     setResetArmed(false)
                     setReadout('Layout back to the start.')
                   }}>
-                    <span className="tile-icon"><Icon name="reset" size={20} /></span>
-                    <span className="tile-words"><b>Reset layout</b><small>{resetArmed ? 'Sure? Touch again' : 'Everything back to the start'}</small></span>
+                    <span className="cc-icon"><Icon name="reset" size={20} /></span>
+                    <span className="cc-words"><b>Reset layout</b><small>{resetArmed ? 'Sure? Touch again' : 'Everything back to the start'}</small></span>
                   </button>
                 )}
                 {!wanted && open === 'Widgets' && desktop && (
-                  <button className="tile" aria-label="Tuck Jarvis mode away" onClick={() => { onClose(); desktop.minimize() }}>
-                    <span className="tile-icon"><Icon name="tuck" size={20} /></span>
-                    <span className="tile-words"><b>Tuck Jarvis away</b><small>Ctrl + Alt + M brings it back</small></span>
+                  <button className="cc-row" aria-label="Tuck Jarvis mode away" onClick={() => { onClose(); desktop.minimize() }}>
+                    <span className="cc-icon"><Icon name="tuck" size={20} /></span>
+                    <span className="cc-words"><b>Tuck Jarvis away</b><small>Ctrl + Alt + M brings it back</small></span>
                   </button>
                 )}
                 {!wanted && open === 'Widgets' && desktop && (
-                  <button className="tile" aria-label="Close Jarvis mode" onClick={() => desktop.close()}>
-                    <span className="tile-icon"><Icon name="power" size={20} /></span>
-                    <span className="tile-words"><b>Close Jarvis</b><small>Any window inside goes back</small></span>
+                  <button className="cc-row" aria-label="Close Jarvis mode" onClick={() => desktop.close()}>
+                    <span className="cc-icon"><Icon name="power" size={20} /></span>
+                    <span className="cc-words"><b>Close Jarvis</b><small>Any window inside goes back</small></span>
                   </button>
                 )}
               </div>

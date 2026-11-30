@@ -1193,7 +1193,8 @@ TOOLS = [
                                       "slower", "captions", "fullscreen", "what"]), seconds=number("")),
     tool("laptop", "The laptop itself: screen brightness, screen off, sleep/shutdown/restart (cancel_power stops it), "
          "Windows dark/light mode, screenshot (saved + copied), new_folder (value=name, where=desktop...), "
-         "bluetooth_connect / bluetooth_disconnect (value = the earbuds'/speaker's name; no name = it lists them), "
+         "bluetooth_connect / bluetooth_disconnect (value = the device's name AS THEY SAID IT: TWS, Airdopes, "
+         "Ozone...; none said = it lists them), "
          "settings (value=what: wifi, night light, updates... opens that Windows Settings page).",
          ["action"], action=text("", ["brightness_up", "brightness_down", "brightness_set", "brightness", "screen_off",
                                       "sleep", "shutdown", "restart", "cancel_power", "dark_mode", "light_mode",

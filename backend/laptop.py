@@ -227,6 +227,13 @@ def bluetooth(name, connect=True):
         return "No paired Bluetooth device is listed (the Bluetooth page is open: is Bluetooth switched on?)."
     want = pc.squash(str(name or ""))
     if not want:
+        # The brain left the name out ("connect to my TWS" came with no value): a paired device named in their
+        # OWN words is the one they mean
+        said_it = pc.squash(state.last_user_text or "")
+        named = [d[0] for d in devices if len(pc.squash(d[0])) >= 3 and pc.squash(d[0]) in said_it]
+        if len(named) == 1:
+            want = pc.squash(named[0])
+    if not want:
         close()
         return f"Which one? Paired devices: {', '.join(names)}. Ask them which (nothing was connected)."
     match = [d for d in devices if want in pc.squash(d[0]) or pc.squash(d[0]) in want]
@@ -239,8 +246,8 @@ def bluetooth(name, connect=True):
         which = ", ".join(d[0] for d in match) if match else ", ".join(names)
         return (f"{'Several fit' if match else 'No paired device is called'} '{name}'. Paired devices: {which}. "
                 "Ask which one (nothing was connected).")
-    device, state, row = match[0]
-    already = state.lower().startswith("connected")
+    device, status, row = match[0]
+    already = status.lower().startswith("connected")
     if already == bool(connect):
         close()
         return f"{device} is already {'connected' if connect else 'disconnected'}."
@@ -253,7 +260,7 @@ def bluetooth(name, connect=True):
         return f"Found {device} on the Bluetooth page but it has no {press} button there (the page is left open)."
     pc.press_element(button)
     # Wait until Windows itself says it (earbuds need a few seconds; switched off = it never does)
-    end, now = time.time() + 15, state
+    end, now = time.time() + 15, status
     while time.time() < end:
         time.sleep(0.6)
         try:

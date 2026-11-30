@@ -1193,10 +1193,12 @@ TOOLS = [
                                       "slower", "captions", "fullscreen", "what"]), seconds=number("")),
     tool("laptop", "The laptop itself: screen brightness, screen off, sleep/shutdown/restart (cancel_power stops it), "
          "Windows dark/light mode, screenshot (saved + copied), new_folder (value=name, where=desktop...), "
-         "settings (value=what: bluetooth, wifi, night light, updates... opens that Windows Settings page).",
+         "bluetooth_connect / bluetooth_disconnect (value = the earbuds'/speaker's name; no name = it lists them), "
+         "settings (value=what: wifi, night light, updates... opens that Windows Settings page).",
          ["action"], action=text("", ["brightness_up", "brightness_down", "brightness_set", "brightness", "screen_off",
                                       "sleep", "shutdown", "restart", "cancel_power", "dark_mode", "light_mode",
-                                      "screenshot", "new_folder", "settings"]), value=text(""), where=text("")),
+                                      "screenshot", "new_folder", "bluetooth_connect", "bluetooth_disconnect",
+                                      "settings"]), value=text(""), where=text("")),
     tool("open_url", "Open a website/search in Chrome (account: a Chrome account they named, or their number from 'Which "
          "Chrome?'). New tab: 'about:blank'. Ask ChatGPT: https://chatgpt.com/?q=..., Claude: https://claude.ai/new?q=...",
          ["url"], url=text(""), account=text("")),

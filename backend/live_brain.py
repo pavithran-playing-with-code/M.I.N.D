@@ -68,7 +68,9 @@ RULES = """Rules:
     playing?" = media_control (forward, back, faster, slower, captions, fullscreen, what). The latest song by a
     singer = play_youtube. "Too quiet / can't hear" = volume up; "too loud" = volume down.
   * Brightness ("too dark", "too bright", dim), screen off, sleep, shut down, restart, a screenshot, Windows dark
-    mode, a new folder, Bluetooth / Wi-Fi / night light / airplane mode / battery saver / updates / connect earbuds = laptop
+    mode, a new folder, "Connect / disconnect my earbuds / TWS / a speaker" = laptop bluetooth_connect / bluetooth_disconnect with
+    its name (really connects; no name said = call it with no value and ask which of the list). Switching
+    Bluetooth itself / Wi-Fi / night light / airplane mode / battery saver / updates = laptop
     settings (never "I can't": it opens the page with the switch). Their IP address = system_info.
     "Open settings" alone = Mind's own (change_setting open); "Windows settings" / a Windows thing = laptop settings.
     Control panel, terminal, task manager = open_app.

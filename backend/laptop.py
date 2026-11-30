@@ -166,6 +166,110 @@ def settings_page(what=""):
     os.startfile("ms-settings:")
     return "Opened Windows Settings."
 
+# ---------- Connect / disconnect a Bluetooth device ----------
+# Windows gives programs no plain "connect this earbud" call, but its own Settings page has a Connect button
+# for every paired device, and that page can be read and pressed the screen-reader way (no mouse, ~2-3 s).
+# So Mind opens that page, presses the device's own Connect / Disconnect, waits for "Connected", closes the page.
+def settings_window(longest=8.0):
+    import pc
+    end = time.time() + longest
+    while time.time() < end:
+        found = [w for w in pc.open_windows() if w[3] == "Settings" and w[2] in ("ApplicationFrameHost", "SystemSettings")]
+        if found:
+            return found[0][0]
+        time.sleep(0.2)
+    return None
+
+def bluetooth_devices(hwnd):
+    # [(name, state words, the device's own row)] for every paired device on the Settings page
+    import pc
+    uia = pc.automation()
+    page = uia.ElementFromHandle(hwnd)
+    groups = page.FindAll(4, uia.CreatePropertyCondition(30003, 50026))  # (rows are "groups")
+    found = []
+    for i in range(groups.Length):
+        row = groups.GetElement(i)
+        said = row.CurrentName or ""
+        if ", Category" not in said:
+            continue  # (a section title like "Audio")
+        name = said.split(", Category")[0].strip()
+        state = re.search(r"State ([^,]+)", said)
+        found.append((name, state.group(1).strip() if state else "", row))
+    return found
+
+def bluetooth(name, connect=True):
+    import difflib
+    import pc
+    mine = pc.target_window()
+    os.startfile("ms-settings:bluetooth")
+    hwnd = settings_window()
+    if not hwnd:
+        return "Couldn't open Windows' Bluetooth page."
+    # The page fills in bit by bit: read it until the list has stopped growing (it once saw 2 of 12 devices)
+    devices, end, same = [], time.time() + 8, 0
+    asked = pc.squash(str(name or ""))
+    while time.time() < end and same < 2:
+        time.sleep(0.4)
+        try:
+            now = bluetooth_devices(hwnd)
+        except Exception:
+            now = []
+        same = same + 1 if now and len(now) == len(devices) else 0
+        devices = now or devices
+        if asked and any(asked == pc.squash(d[0]) for d in devices):
+            break  # (the one they named is on the page already: no need to wait for the rest)
+
+    def close():
+        pc.win32gui.PostMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        pc.give_back(mine)
+    names = [d[0] for d in devices]
+    if not devices:
+        return "No paired Bluetooth device is listed (the Bluetooth page is open: is Bluetooth switched on?)."
+    want = pc.squash(str(name or ""))
+    if not want:
+        close()
+        return f"Which one? Paired devices: {', '.join(names)}. Ask them which (nothing was connected)."
+    match = [d for d in devices if want in pc.squash(d[0]) or pc.squash(d[0]) in want]
+    if not match:
+        scored = sorted(devices, key=lambda d: difflib.SequenceMatcher(None, want, pc.squash(d[0])).ratio(), reverse=True)
+        if difflib.SequenceMatcher(None, want, pc.squash(scored[0][0])).ratio() >= 0.7:
+            match = [scored[0]]
+    if len(match) != 1:
+        close()
+        which = ", ".join(d[0] for d in match) if match else ", ".join(names)
+        return (f"{'Several fit' if match else 'No paired device is called'} '{name}'. Paired devices: {which}. "
+                "Ask which one (nothing was connected).")
+    device, state, row = match[0]
+    already = state.lower().startswith("connected")
+    if already == bool(connect):
+        close()
+        return f"{device} is already {'connected' if connect else 'disconnected'}."
+    uia = pc.automation()
+    buttons = row.FindAll(4, uia.CreatePropertyCondition(30003, 50000))
+    press = "Connect" if connect else "Disconnect"
+    button = next((buttons.GetElement(i) for i in range(buttons.Length)
+                   if (buttons.GetElement(i).CurrentName or "").strip() == press), None)
+    if not button:
+        return f"Found {device} on the Bluetooth page but it has no {press} button there (the page is left open)."
+    pc.press_element(button)
+    # Wait until Windows itself says it (earbuds need a few seconds; switched off = it never does)
+    end, now = time.time() + 15, state
+    while time.time() < end:
+        time.sleep(0.6)
+        try:
+            now = next((s for n, s, _ in bluetooth_devices(hwnd) if n == device), now)
+        except Exception:
+            continue
+        if now.lower().startswith("connected") == bool(connect) and "connecting" not in now.lower():
+            close()
+            return f"{device} is {'connected' if connect else 'disconnected'} now."
+    close()
+    if "connecting" in now.lower():
+        return (f"Pressed Connect for {device}; Windows is still trying after 15 seconds. If it's switched on and near, "
+                "it will come on in a moment; if not, it's off or out of reach. Say that in one short sentence.")
+    return (f"Pressed {press} for {device}, but Windows still says '{now}'. It's probably switched off or out of "
+            "reach: say that plainly.")
+
 # ---------- The tool ----------
 def laptop(action, value="", where=""):
     action = str(action or "").lower().strip()
@@ -185,8 +289,10 @@ def laptop(action, value="", where=""):
             return screenshot(value or where)
         if action == "new_folder":
             return new_folder(value, where)
+        if action in ("bluetooth_connect", "bluetooth_disconnect"):
+            return bluetooth(value, action == "bluetooth_connect")
         if action == "settings":
             return settings_page(value)
     except Exception as e:
         return f"That didn't work ({str(e)[:80]})."
-    return "Unknown action. Use one of: brightness_up, brightness_down, brightness_set, screen_off, sleep, shutdown, restart, cancel_power, dark_mode, light_mode, screenshot, new_folder, settings."
+    return "Unknown action. Use one of: brightness_up, brightness_down, brightness_set, screen_off, sleep, shutdown, restart, cancel_power, dark_mode, light_mode, screenshot, new_folder, bluetooth_connect, bluetooth_disconnect, settings."

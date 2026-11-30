@@ -1,5 +1,5 @@
 {
-  "version": 36,
-  "date": "2026-11-29",
-  "notes": "Much faster: a WhatsApp chat opens in about 2 seconds (it was 6 or more), opening a project or a song answers at once, and typed messages are answered about a second sooner"
+  "version": 37,
+  "date": "2026-11-30",
+  "notes": "The colour you pick now changes the phone app and the floating reactor too; 'what can you do' shows tiles to tap instead of long text"
 }

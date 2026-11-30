@@ -571,19 +571,7 @@
   mix-blend-mode: screen;
 }
 
-/* A bright line sweeping down now and then */
-.holo-panel::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -20%;
-  height: 18%;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, rgba(var(--cyan-rgb), 0.12), transparent);
-  animation: sweep 5s ease-in-out infinite;
-  z-index: 2;
-}
+/* (The bright line that swept down the panel was removed: the owner found it distracting.) */
 
 .holo-head {
   display: flex;

@@ -93,10 +93,20 @@ def live_facts():
         pass
     return "; ".join(facts)
 
+WHO_OR_WHAT = re.compile(r"who are you|what are you|what can you do|what do you do|introduce yourself|"
+                         r"about yourself|tell me about you", re.I)
+
 def about_mind(question="", show=False):
     # The tool: answers questions about M.I.N.D itself from its manual
     picked = best_parts(question)
     text = "\n\n".join(f"[{h}]\n{b}" for _, h, b in picked)
+    import state
+    if WHO_OR_WHAT.search(question or "") or WHO_OR_WHAT.search(state.last_user_text or ""):
+        # Nobody reads a wall of text: the guide's tiles (tap one to try it) say what Mind can do
+        import apps
+        apps.open_guide("say")
+        return ("Say who you are in ONE short sentence (their assistant Mind, made by VVP), then that the things you "
+                f"can do are on the screen to tap. Nothing more.\nLive: {live_facts()}\n\n{text[:1200]}")
     if str(show).lower() in ("true", "1", "yes") or any(re.search(r"^\d+\.", b, re.M) for _, _, b in picked):
         show_on_hud(picked)
         shown = " The steps are also on the HUD (say so in a few words)."

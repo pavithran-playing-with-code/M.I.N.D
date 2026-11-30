@@ -743,6 +743,17 @@ function bootDone() {
   booting.forEach(clearTimeout); booting = null
   $('boot').classList.add('gone'); setTimeout(() => $('boot').classList.add('hidden'), 400)
 }
+// The colour picked in Controls (or on the laptop) is the phone app's colour too
+const THEMES = { cyan: '#28c8ff', gold: '#ffc65c', green: '#3dff9a', violet: '#b58cff', white: '#dcecf5' }
+function wearTheme(name) {
+  const colour = THEMES[name] || THEMES.cyan
+  if (document.documentElement.style.getPropertyValue('--cyan') !== colour) {
+    document.documentElement.style.setProperty('--cyan', colour)
+    try { localStorage.setItem('mindTheme', name || 'cyan') } catch (e) { /* private mode */ }
+  }
+}
+try { wearTheme(localStorage.getItem('mindTheme')) } catch (e) { /* private mode */ }
+
 function online(yes) {
   if (yes) bootStep('status'); else bootDone()
   reachable = yes
@@ -766,7 +777,7 @@ async function checkMind() {
     const data = await (await api('status')).json()
     if (data.mind_off) { online(true); showOff(true, data.starting); return }
     if (mindIsOff) { showOff(false); say('M.I.N.D is on') }
-    online(true); showMind(data.online)
+    online(true); showMind(data.online); wearTheme(data.theme)
     $('locked').classList.toggle('hidden', !data.locked)
   } catch (e) { if (e.message !== 'Not paired') online(false) }
 }
@@ -2222,6 +2233,7 @@ function group(title, rows) {
   return g
 }
 async function setting(key, value) {
+  if (key === 'theme') wearTheme(value)
   const data = await (await api('setting', { key, value })).json()
   say(data.message || '')
   drawControls(data.groups)

@@ -1051,7 +1051,9 @@ def unpair(x_mind_key: str = Header("")):
 @app.get("/phone/api/status")
 def status(x_mind_key: str = Header("")):
     check(x_mind_key)
-    return {"online": not state.muted, "status": state.status, "locked": laptop_locked()}
+    from memory import profile
+    return {"online": not state.muted, "status": state.status, "locked": laptop_locked(),
+            "theme": profile.get("theme", "cyan")}  # (the phone app wears the same colour as the HUD)
 
 class Mic(BaseModel):
     on: bool

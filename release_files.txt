@@ -78,8 +78,8 @@ backend/workspace.py
 backend/writing.py
 desktop/main.cjs
 desktop/preload.cjs
-dist/assets/index-6WvFiXsT.css
-dist/assets/index-BfQJubVT.js
+dist/assets/index-BDklZpmw.css
+dist/assets/index-aO-fQwiV.js
 dist/favicon.png
 dist/index.html
 eslint.config.js

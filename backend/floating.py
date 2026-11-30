@@ -32,6 +32,14 @@ BLUE = (40, 200, 255)
 GOLD = (255, 184, 56)
 AMBER = (255, 150, 40)
 # status: (color, brightness, spin speed in degrees per second)
+# The Control Center's colours (the same five as the HUD and the phone app)
+THEME_COLORS = {"cyan": BLUE, "gold": (255, 198, 92), "green": (61, 255, 154), "violet": (181, 140, 255),
+                "white": (220, 236, 245)}
+
+def theme_color():
+    from memory import profile
+    return THEME_COLORS.get(profile.get("theme", "cyan"), BLUE)
+
 LOOKS = {
     "waiting":   (BLUE, 0.6, 14),
     "starting":  (BLUE, 0.6, 14),
@@ -359,6 +367,8 @@ class Painter:
         self.last = now
         status = "muted" if snap.get("muted") or snap.get("status") == "call" else snap.get("status", "waiting")
         color, bright, speed = LOOKS.get(status, LOOKS["waiting"])
+        if color is BLUE:
+            color = theme_color()  # (the colour picked in the Control Center, not always blue)
         k = min(1, dt * 5)  # smooth color changes
         self.color = mix(self.color, color, k)
         self.bright += (bright - self.bright) * k

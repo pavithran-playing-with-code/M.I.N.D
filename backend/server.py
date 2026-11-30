@@ -495,6 +495,11 @@ def browser_status():
 
 # Serve the built HUD page at http://localhost:8000 (if it has been built)
 if os.path.isdir(HUD_FOLDER):
+    @app.get("/")
+    def hud_page():
+        # Never cached: an open HUD kept showing an OLD design after the HUD was rebuilt
+        return FileResponse(os.path.join(HUD_FOLDER, "index.html"), headers={"Cache-Control": "no-store"})
+
     app.mount("/", StaticFiles(directory=HUD_FOLDER, html=True), name="hud")
 
 def hud_ready():

@@ -1516,6 +1516,10 @@
 .hud.vortex-near .w.moving { filter: drop-shadow(0 0 22px rgba(255, 120, 70, 0.9)) saturate(0.5); }
 
 /* ---------- The Control Center (Controls.jsx): calm, clear, gentle ---------- */
+.cc, .cc button, .cc input, .cc select, .cc h2, .cc h3 {
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Nirmala UI', sans-serif;
+  letter-spacing: 0;
+}
 .cc {
   position: absolute;
   inset: 0;
@@ -1548,7 +1552,7 @@
   background: rgba(var(--cyan-rgb), 0.04);
   border-right: 1px solid rgba(var(--cyan-rgb), 0.1);
 }
-.cc-rail h2 { padding: 0 8px; font-family: var(--font-body); font-size: 21px; font-weight: 600; letter-spacing: 0; color: #fff; }
+.cc-rail h2 { padding: 0 8px; font-family: inherit; font-size: 21px; font-weight: 600; letter-spacing: 0; color: #fff; }
 .cc-field {
   display: flex;
   align-items: center;
@@ -1584,7 +1588,7 @@
 .cc-item.on .icon { color: var(--cyan); }
 .cc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 22px 24px 8px; }
 .cc-main header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.cc-title { font-family: var(--font-body); font-size: 21px; font-weight: 600; letter-spacing: 0; color: #fff; white-space: nowrap; }
+.cc-title { font-family: inherit; font-size: 21px; font-weight: 600; letter-spacing: 0; color: #fff; white-space: nowrap; }
 .cc-readout { min-width: 0; font-size: 14px; color: var(--cyan); text-align: right; }
 .cc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 16px 0; scrollbar-width: thin; scrollbar-color: rgba(var(--cyan-rgb), 0.3) transparent; animation: cc-fade 0.14s ease-out; }
 .cc-empty { padding: 14px 4px; font-size: 15px; color: var(--muted); }
@@ -1597,7 +1601,7 @@
   gap: 12px;
   min-height: 58px;
   padding: 9px 14px;
-  font-family: var(--font-body);
+  font-family: inherit;
   font-size: 15px;
   letter-spacing: 0;
   text-align: left;
@@ -1625,7 +1629,7 @@ button.cc-row:active { background: rgba(255, 255, 255, 0.1); }
 .cc-pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .cc-pill {
   padding: 5px 13px;
-  font-family: var(--font-body);
+  font-family: inherit;
   font-size: 14px;
   letter-spacing: 0;
   color: var(--text);
@@ -1642,7 +1646,7 @@ button.cc-row:active { background: rgba(255, 255, 255, 0.1); }
 .cc-row select, .cc-row input:not([type='checkbox']) {
   width: min(340px, 45%);
   padding: 7px 11px;
-  font-family: var(--font-body);
+  font-family: inherit;
   font-size: 15px;
   color: var(--text);
   background: rgba(255, 255, 255, 0.07);

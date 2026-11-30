@@ -43,6 +43,9 @@ export function useMind() {
         if (!res.ok) throw new Error('bad response')
         const now = await res.json()
         pulse.set(now.level)
+        // A new HUD was built while this one was open: load it (it used to keep showing the old design)
+        if (now.build && window.mindBuild && now.build !== window.mindBuild) return window.location.reload()
+        if (now.build) window.mindBuild = now.build
         if (now.stamp !== stamp) {
           const full = await fetch('/api/state').then((r) => r.json())
           stamp = now.stamp

@@ -101,7 +101,15 @@ def pulse():
         last = messages[-1]["id"] if messages else 0
     shown = (showcase or {}).get("id"), (showcase or {}).get("page"), id(showcase)
     stamp = f"{last}|{len(messages)}|{edits}|{workspace.data['v']}|{shown}|{(screen_view or {}).get('id')}|{controls_open}|{guide['n']}|{notes_version()}|{muted}|{settings.look()}"
-    return {"status": status, "level": round(level, 3), "muted": muted, "stamp": stamp}
+    return {"status": status, "level": round(level, 3), "muted": muted, "stamp": stamp, "build": hud_build()}
+
+def hud_build():
+    # When the HUD page was built last: an open HUD reloads itself when this changes
+    import os
+    try:
+        return int(os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist", "index.html")))
+    except OSError:
+        return 0
 
 # ---------- From the HUD ----------
 def type_command(text):

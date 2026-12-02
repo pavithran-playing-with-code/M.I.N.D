@@ -87,8 +87,8 @@ backend/workspace.py
 backend/writing.py
 desktop/main.cjs
 desktop/preload.cjs
-dist/assets/index-BTQw4yvC.css
-dist/assets/index-_zgjcy6E.js
+dist/assets/index-M86PG9bQ.css
+dist/assets/index-h0E7vde8.js
 dist/favicon.png
 dist/index.html
 eslint.config.js
@@ -126,6 +126,7 @@ src/components/ScreenView.jsx
 src/components/Setup.jsx
 src/components/Showcase.jsx
 src/components/SysMap.jsx
+src/components/Tour.jsx
 src/components/TypingTrainer.jsx
 src/components/Vortex.jsx
 src/components/Widget.jsx

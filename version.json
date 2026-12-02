@@ -1,5 +1,5 @@
 {
-  "version": 44,
+  "version": 45,
   "date": "2026-12-02",
-  "notes": "Mind on Linux: floating reactor, window control, music, typing, reading and clicking the screen, notifications, layouts, brightness and more. Install with: bash install.sh"
+  "notes": "New: the Mind Tour. A step-by-step walk through Mind that points at each thing. It opens on your first start, or say 'Mind, give me a tour'."
 }

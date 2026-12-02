@@ -1283,7 +1283,7 @@ TOOLS = [
          action=text("", ["check", "install"])),
     tool("send_feedback", "Report a bug / give an idea about M.I.N.D to VVP (its maker): text = their own words.", ["text"], text=text(""), kind=text("", ["bug", "idea"])),
     tool("setup_phone", "Set up/pair their phone (phone app): steps + QR code on the HUD.", []),
-    tool("what_can_you_do", "Opens the Mind Guide on the HUD. What M.I.N.D can do / features / commands: topic = an area or empty. How to USE M.I.N.D (help, getting started, how do I use you): topic='guide'; clicks/taps/keys: 'controls'. The phone app: 'phone'. Hide it: 'close'.", [], topic=text("")),
+    tool("what_can_you_do", "Opens the Mind Guide on the HUD. What M.I.N.D can do / features / commands: topic = an area or empty. How to USE M.I.N.D (help, getting started, how do I use you): topic='guide'; a tour / show me around / tutorial: 'tour'; clicks/taps/keys: 'controls'. The phone app: 'phone'. Hide it: 'close'.", [], topic=text("")),
     tool("play_game", "A game ON THE HUD (not YouTube).", [], game=text("", ["snake", "2048", "tictactoe"])),
     tool("typing_practice", "Typing practice on the HUD. seconds=30/60/120: timed test.", [], level=text("", ["easy", "medium", "hard"]), topic=text(""), seconds=number("")),
     tool("tab_action", "Browser tabs: list; switch/pause/play/close one by a title word (close with no name = the tab "
@@ -1502,7 +1502,7 @@ TOOL_GROUPS = [
      ["setup_phone"]),
     (r"updat|upgrade|new version|latest version|feedback|report|bug|suggest|idea for (you|mind)|complain|tell (vvp|your (maker|creator|developer))",
      ["update_mind", "send_feedback"]),
-    (r"what can you do|what you can do|help|features|abilities|commands|what can i say|how do i use",
+    (r"what can you do|what you can do|help|features|abilities|commands|what can i say|how do i use|tour|show me around|tutorial|walk me through",
      ["what_can_you_do"]),
     (r"\b(you|yourself|your|mind|m\.i\.n\.d)\b.*\b(made|make|built|build|creat|founder|owner|invent|born|birthday|old|"
      r"history|story|name|stand|work|restart|reboot|start|stop|turn (on|off)|shut|fix|repair|broken|crash|error|upgrade|"

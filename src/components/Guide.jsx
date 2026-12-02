@@ -99,7 +99,7 @@ function SayIt({ groups, find, onTry }) {
   )
 }
 
-export default function Guide({ start, find: startFind, onClose }) {
+export default function Guide({ start, find: startFind, onClose, onTour }) {
   const [tab, setTab] = useState(start || 'start')
   const [data, setData] = useState(null)
   const [find, setFind] = useState(startFind || '')
@@ -138,6 +138,7 @@ export default function Guide({ start, find: startFind, onClose }) {
             ))}
           </div>
           <p className="gd-foot">Open this any time: the <b>?</b> button, <b>F1</b>, or say <b>“Mind, help”</b></p>
+          {onTour && <button className="gd-tour" onClick={onTour}>▶ Take the tour</button>}
           <button className="gd-hide" onClick={onClose}>Hide the guide <span>Esc</span></button>
         </nav>
         <main className="cc-main">

@@ -221,7 +221,7 @@ def hide_guide():
     state.guide.update(n=state.guide["n"] + 1, tab="close", find="", at=time.time())
 
 def show_guide():
-    open_guide("start")
+    open_guide("tour")  # (the first start after setup: the step-by-step tour, not a page to read)
 
 def guide_data():
     rows = lambda items: [{"icon": i, "name": n, "rows": [{"do": d, "get": g} for d, g in r]} for i, n, r in items]
@@ -235,6 +235,10 @@ def what_can_you_do(topic=""):
     if want in ("close", "hide"):
         hide_guide()
         return "The guide is hidden. ('Mind, help' or F1 brings it back.)"
+    if any(w in want for w in ("tour", "show me around", "walk me through", "walkthrough", "tutorial", "demo")):
+        open_guide("tour")
+        return ("The step-by-step tour is starting on the HUD (it points at each thing; Next / Back / Skip). "
+                "Say in ONE short sentence that the tour is on the screen.")
     if any(w in want for w in ("control", "gesture", "shortcut", "click", "tap", "key")):
         open_guide("controls")
         return ("The Mind Guide is open on the HUD at 'Controls' (every click, tap and key). Say in ONE short "

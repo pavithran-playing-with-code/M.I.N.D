@@ -13,6 +13,7 @@ import Vortex from './components/Vortex.jsx'
 import { ScreenBody, WindowStrip } from './components/ScreenView.jsx'
 import Controls from './components/Controls.jsx'
 import Guide from './components/Guide.jsx'
+import Tour from './components/Tour.jsx'
 import Notes from './components/Notes.jsx'
 import Setup from './components/Setup.jsx'
 import Icon, { BatteryIcon, Dial, WifiIcon } from './components/Icon.jsx'
@@ -109,11 +110,13 @@ export default function App() {
   }
   // The Mind Guide: the ? button, F1, or "Mind, help" (the number goes up each time, like settings)
   const [guide, setGuide] = useState(null)  // null = closed, else { tab, find }
+  const [tour, setTour] = useState(false)   // the step-by-step tour (first start, "Mind, give me a tour", the guide's button)
   const guideAsk = mind.guide
   const [lastGuide, setLastGuide] = useState(guideAsk?.n)
   if (guideAsk && guideAsk.n !== lastGuide) {
     setLastGuide(guideAsk.n)
-    if (guideAsk.tab === 'close') setGuide(null)  // "Mind, hide the guide"
+    if (guideAsk.tab === 'close') { setGuide(null); setTour(false) }  // "Mind, hide the guide"
+    else if (guideAsk.tab === 'tour') { if (lastGuide !== undefined || guideAsk.fresh) { setDeckOpen(false); setGuide(null); setTour(true) } }
     else if (lastGuide !== undefined || guideAsk.fresh) { setDeckOpen(false); setGuide({ tab: guideAsk.tab, find: guideAsk.find }) }
   }
   useEffect(() => {
@@ -404,7 +407,8 @@ export default function App() {
       {deckOpen && <Controls layout={layout} onLayout={changeLayout} onClose={() => setDeckOpen(false)} desktop={desktop} />}
       <button className="gd-btn" aria-label="Mind Guide (F1)" title="How to use Mind (F1)"
         onClick={() => setGuide((g) => (g ? null : { tab: 'controls', find: '' }))}>?</button>
-      {guide && <Guide start={guide.tab} find={guide.find} onClose={() => setGuide(null)} />}
+      {guide && <Guide start={guide.tab} find={guide.find} onClose={() => setGuide(null)} onTour={() => { setGuide(null); setTour(true) }} />}
+      {tour && <Tour onClose={() => setTour(false)} />}
       <Setup />
     </div>
   )

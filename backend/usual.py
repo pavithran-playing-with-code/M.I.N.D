@@ -5,6 +5,7 @@
 # - Yesterday = what Chrome itself had open when it last closed (its session files, per Chrome account).
 # Saved in knowledge.json / profile.json (personal, git-ignored).
 import os
+import everywhere
 import re
 import glob
 import time
@@ -14,7 +15,7 @@ import subprocess
 from urllib.parse import urlparse
 from memory import profile, save_profile
 
-CHROME_DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "User Data")
+CHROME_DATA = everywhere.chrome_data()
 DAYS = 14         # "usual" looks at the last two weeks
 MOST_TABS = 6     # never more at once: 8 GB of memory, and Chrome is already the biggest user
 MOST_APPS = 3

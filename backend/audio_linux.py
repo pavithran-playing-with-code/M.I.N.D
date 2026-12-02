@@ -36,12 +36,26 @@ def streams(kind="sink-inputs"):
 
 
 def is_mind(pid):
-    # Mind's own sound (its Python and its hidden Live browser) never counts as music or as a call
+    # Mind's own sound (its Python, its voice player and its hidden Live browser) never counts as music or
+    # as a call. The browser's sound comes from one of its helper programs, which doesn't carry the settings
+    # folder in its own command line, so the programs that started it are looked at too.
+    import psutil
     try:
-        line = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode("utf-8", "ignore")
-    except OSError:
-        return False
-    return "python" in line.split(" ")[0] or live_window.FOLDER in line
+        process = psutil.Process(int(pid))
+        for step in range(6):
+            line = " ".join(process.cmdline())
+            # Its own Python or voice player; or, for it and the programs that started it, the Live browser.
+            # (NOT "started by Mind's Python": Mind also starts the browser a song plays in.)
+            if step == 0 and ("python" in line.split(" ")[0] or "--client-name=mind-voice" in line):
+                return True
+            if live_window.FOLDER in line:
+                return True
+            process = process.parent()
+            if process is None or process.pid <= 1:
+                break
+    except (psutil.Error, ValueError):
+        pass
+    return False
 
 
 def sessions():

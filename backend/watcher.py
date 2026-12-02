@@ -8,6 +8,7 @@
 #    tab in front of each Chrome window can be read (a "Stop" button = still writing); Claude's own
 #    "reply finished" notification covers a hidden Claude tab (notices.py -> from_notification).
 import os
+import sys
 import re
 import glob
 import json
@@ -434,6 +435,16 @@ def from_notification(texts):
     tell({"where": where, "status": "done", "title": title, "reply": reply})
 
 def chime():
+    if sys.platform.startswith("linux"):
+        # (the desktop's own "new message" sound)
+        import shutil
+        import subprocess
+        for words in (("canberra-gtk-play", "-i", "message-new-instant"),
+                      ("paplay", "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga")):
+            if shutil.which(words[0]):
+                subprocess.Popen(words, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+        return
     try:
         import winsound
         winsound.PlaySound("SystemNotification", winsound.SND_ALIAS | winsound.SND_ASYNC)

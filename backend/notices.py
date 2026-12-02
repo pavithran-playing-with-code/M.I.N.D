@@ -28,8 +28,45 @@ def setting():
     value = str(profile.get("notifications", "full")).lower()
     return "off" if value in ("off", "no", "false") else value
 
+# ---------- Linux: every app shows its notifications by asking the desktop's "Notifications" service. ----------
+# `dbus-monitor` (comes with every Linux desktop) can listen to those asks, so Mind hears each one as it's shown.
+linux_notes = []  # [(id, app name, [title, message])], the last 60
+
+def listen_linux():
+    import subprocess
+    try:
+        listener = subprocess.Popen(["dbus-monitor", "--session", "interface='org.freedesktop.Notifications',member='Notify'"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="ignore")
+    except OSError:
+        return
+    words, number, open_text = None, 0, None
+    for line in listener.stdout:
+        if "member=Notify" in line and line.startswith("method call"):
+            words, open_text = [], None
+            continue
+        if words is None:
+            continue
+        if open_text is not None:  # (a message with several lines: goes on until its closing quote)
+            open_text += " " + line.strip()
+            if line.rstrip().endswith('"'):
+                words.append(open_text.rstrip('"'))
+                open_text = None
+        elif line.startswith("   string \""):
+            text = line.strip()[8:]
+            if text.endswith('"') and len(text) > 0:
+                words.append(text[:-1])
+            else:
+                open_text = text
+        if len(words) == 4:  # app, icon, title, message
+            number += 1
+            linux_notes.append((number, words[0], [re.sub(r"<[^>]+>", "", w).strip() for w in words[2:4]]))
+            del linux_notes[:-60]
+            words = None
+
 def read_all():
     # [(id, app name, [texts])] of the notifications in Windows' notification centre now
+    if not everywhere.WINDOWS:
+        return list(linux_notes)
     from winrt.windows.ui.notifications.management import UserNotificationListener
     from winrt.windows.ui.notifications import NotificationKinds, KnownNotificationBindings
 
@@ -145,5 +182,7 @@ def loop():
 
 def start():
     if not everywhere.WINDOWS:
-        return  # (Linux has no one notification centre to read; its own way comes in a later step)
+        if not everywhere.LINUX or not everywhere.has("dbus-monitor"):
+            return
+        threading.Thread(target=listen_linux, daemon=True).start()
     threading.Thread(target=loop, daemon=True).start()

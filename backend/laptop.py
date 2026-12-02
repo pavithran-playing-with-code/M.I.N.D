@@ -3,6 +3,7 @@
 # (Mind used to answer "I can't" to every one of these.)
 import ctypes
 import os
+import everywhere
 import re
 import subprocess
 import threading
@@ -51,6 +52,9 @@ def run_quietly(command):
 
 def go_to_sleep():
     time.sleep(6)  # (time for Mind to say it first)
+    if everywhere.LINUX:
+        import laptop_linux
+        return laptop_linux.sleep_now()
     ctypes.windll.powrprof.SetSuspendState(0, 0, 0)
 
 def power(action):
@@ -63,17 +67,27 @@ def power(action):
     if action == "sleep":
         threading.Thread(target=go_to_sleep, daemon=True).start()
         return "Going to sleep in a few seconds. Say just that, briefly."
-    run_quietly(["shutdown", "/s" if action == "shutdown" else "/r", "/t", str(DELAY)])
+    if everywhere.LINUX:
+        import laptop_linux
+        laptop_linux.power_later(action, DELAY)
+    else:
+        run_quietly(["shutdown", "/s" if action == "shutdown" else "/r", "/t", str(DELAY)])
     doing = "Shutting down" if action == "shutdown" else "Restarting"
     return (f"{doing} in {DELAY} seconds. Tell them that, and that 'Mind, cancel that' stops it "
             "(unsaved work should be saved now).")
 
 def cancel_power():
+    if everywhere.LINUX:
+        import laptop_linux
+        return "Cancelled: the laptop stays on." if laptop_linux.cancel_power() else "Nothing was waiting to be cancelled."
     run_quietly(["shutdown", "/a"])
     return "Cancelled: the laptop stays on."
 
 # ---------- Dark / light mode ----------
 def colour_mode(dark):
+    if everywhere.LINUX:
+        import laptop_linux
+        return laptop_linux.colour_mode(dark)
     import winreg
     key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
                          0, winreg.KEY_SET_VALUE)
@@ -97,7 +111,7 @@ def screenshot(where=""):
         copied = " and copied (Ctrl+V pastes it)"
     except Exception:
         copied = ""
-    return f"Screenshot saved in Pictures\\Screenshots{copied}."
+    return f"Screenshot saved in Pictures{os.sep}Screenshots{copied}."
 
 # ---------- A new folder ----------
 PLACES = {"desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "pictures": "Pictures",
@@ -160,9 +174,15 @@ PAGES = [
 def settings_page(what=""):
     for words, page, name in PAGES:
         if re.search(words, str(what), re.I):
+            if everywhere.LINUX:
+                import laptop_linux
+                return laptop_linux.settings_page(page, name)
             os.startfile("ms-settings:" + page)
             return (f"Opened Windows Settings on {name}: the switch is right there (Windows doesn't let an app flip "
                     "it for them). Say that in a few words.")
+    if everywhere.LINUX:
+        import laptop_linux
+        return laptop_linux.settings_page("", "")
     os.startfile("ms-settings:")
     return "Opened Windows Settings."
 
@@ -198,6 +218,10 @@ def bluetooth_devices(hwnd):
     return found
 
 def bluetooth(name, connect=True):
+    if everywhere.LINUX:
+        import laptop_linux
+        import state
+        return laptop_linux.bluetooth(name, state.last_user_text or "", connect)
     import difflib
     import pc
     mine = pc.target_window()

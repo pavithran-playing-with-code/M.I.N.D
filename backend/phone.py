@@ -1614,7 +1614,11 @@ screen = {"off_at": 0.0}
 def screen_off():
     # Turns only the display off (power saving); the laptop keeps working. "Screen on", a key or the mouse wakes it
     screen["off_at"] = time.time()
-    ctypes.windll.user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)  # broadcast: monitor power off
+    if everywhere.LINUX:
+        import laptop_linux
+        laptop_linux.screen_off()
+    else:
+        ctypes.windll.user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)  # broadcast: monitor power off
     return "Screen off. The laptop keeps working."
 
 def screen_on():

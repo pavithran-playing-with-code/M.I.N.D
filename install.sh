@@ -68,6 +68,20 @@ else
 fi
 have curl || fail "curl is missing. Install curl, then run this again."
 
+# The small desktop tools M.I.N.D uses to work with your windows, keys, clipboard and to read the screen.
+# One at a time, so a tool this Linux doesn't have under that name can't stop the others.
+if have apt-get; then
+    for p in wmctrl xdotool xclip x11-utils xprintidle tesseract-ocr libnotify-bin; do
+        $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$p" >> "$LOG" 2>&1 || warn "$p didn't install"
+    done
+elif have dnf; then
+    for p in wmctrl xdotool xclip xprop xprintidle tesseract; do $SUDO dnf install -y "$p" >> "$LOG" 2>&1 || warn "$p didn't install"; done
+elif have pacman; then
+    for p in wmctrl xdotool xclip xorg-xprop xprintidle tesseract tesseract-data-eng; do $SUDO pacman -S --needed --noconfirm "$p" >> "$LOG" 2>&1 || warn "$p didn't install"; done
+elif have zypper; then
+    for p in wmctrl xdotool xclip xprop xprintidle tesseract-ocr; do $SUDO zypper --non-interactive install "$p" >> "$LOG" 2>&1 || warn "$p didn't install"; done
+fi
+
 # ---------- 2. M.I.N.D's own Python 3.10 (never touches the system's Python) ----------
 say "2/5  M.I.N.D's own Python"
 VENV="$BACKEND/venv"
@@ -125,3 +139,6 @@ echo "$ENTRY" > "$HOME/.config/autostart/mind.desktop"
 "$BACKEND/start_mind.sh"
 say "Done. M.I.N.D is starting: its setup page opens in your browser in a few seconds."
 echo "   Turn it off:  $BACKEND/stop_mind.sh      Turn it on again: M.I.N.D in your apps menu"
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
+    printf '\n\033[33m   One thing: this desktop runs in "Wayland" mode, which does not let any app move, close or type into\n   other windows. M.I.N.D still talks, answers, plays music, sets reminders and opens apps.\n   For window control too: log out, click your name, click the gear at the bottom right,\n   pick "Ubuntu on Xorg", and log in again.\033[0m\n'
+fi

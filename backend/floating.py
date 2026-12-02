@@ -5,6 +5,7 @@
 import ctypes
 import everywhere
 import math
+import os
 import queue
 import threading
 import time
@@ -871,6 +872,9 @@ def type_box_spot():
 
 def open_type_box():
     # Click on the reactor: a small text box appears next to it
+    if everywhere.LINUX:
+        import floating_linux
+        return floating_linux.open_box()
     import typebox
     if type_box_spot():
         typebox.show(type_box_spot)
@@ -1136,12 +1140,19 @@ def run_safely(corner, offset):
             pass
 
 def is_shown():
+    if everywhere.LINUX:
+        import floating_linux
+        return floating_linux.is_shown()
     return thread is not None and thread.is_alive()
 
 def show(corner="bottom-right", offset=(0, 0)):
     global thread
     if not everywhere.WINDOWS:
-        return  # (the reactor is drawn with Windows' own window tricks: its Linux version comes in a later step)
+        # Linux: its own small reactor (floating_linux.py), where there's a screen to show it on
+        if everywhere.LINUX and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            import floating_linux
+            floating_linux.show()
+        return
     if is_shown():
         commands.put(("move", (corner, tuple(offset))))
         return
@@ -1151,6 +1162,9 @@ def show(corner="bottom-right", offset=(0, 0)):
     thread.start()
 
 def hide():
+    if everywhere.LINUX:
+        import floating_linux
+        return floating_linux.hide()
     if is_shown():
         commands.put(("hide", None))
         thread.join(3)
@@ -1159,6 +1173,17 @@ def window_tool(action="show", position="", far=False, size=""):
     # The floating_window tool: show / hide / move to a corner / nudge a little up, down, left or right / resize.
     # Remembers the place and size in profile.json.
     from memory import profile, save_profile
+    if not everywhere.WINDOWS:
+        # Linux: show / hide (drag it with the mouse to move it)
+        if action == "hide":
+            hide()
+            profile["floating"] = False
+            save_profile()
+            return "Floating reactor hidden."
+        show()
+        profile["floating"] = True
+        save_profile()
+        return "The floating reactor is showing. On Linux, drag it with the mouse to move it."
     if str(size).strip():
         said = str(size).strip().lower().rstrip("%")
         step = 50 if far else 25

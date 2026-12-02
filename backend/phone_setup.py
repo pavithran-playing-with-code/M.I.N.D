@@ -7,6 +7,7 @@
 # The phone needs NOTHING installed. Every step is skipped when it's already done (the owner's laptop: just the QR).
 import json
 import os
+import everywhere
 import re
 import secrets
 import shutil
@@ -110,6 +111,11 @@ def make_qr():
 
 def setup():
     try:
+        if not tailscale() and not everywhere.WINDOWS:
+            # Linux: installing needs their password, which only a terminal can ask for
+            raise RuntimeError("Tailscale (free) isn't installed yet. Open a terminal and run:   "
+                               "curl -fsSL https://tailscale.com/install.sh | sh   and then:   "
+                               "sudo tailscale set --operator=$USER   After that, say 'Mind, set up my phone' again.")
         if not tailscale():
             say("install", "Installing Tailscale (free). If Windows asks to allow changes, click Yes.")
             subprocess.run(["winget", "install", "-e", "--id", "Tailscale.Tailscale", "--silent",

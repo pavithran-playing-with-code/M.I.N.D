@@ -4,6 +4,7 @@
 # Saved setups live in profile["layouts"]: each window's app, title and place as shares of the screen,
 # so a setup still fits if the screen size changes. Apps that aren't open are opened first.
 import ctypes
+import everywhere
 import threading
 import time
 from ctypes import wintypes
@@ -49,6 +50,13 @@ def work_area(hwnd=None):
 
 def frame_gap(hwnd):
     # Windows 10/11 windows have invisible borders (~7 px) for resizing; without this fix there are gaps
+    if not everywhere.WINDOWS:
+        # Linux: the other way round. The size given to a window is its inside, and the desktop adds the title
+        # bar and borders around it, so those are taken off (else every window hung over its spot's edge).
+        if not everywhere.DESK:
+            return 0, 0, 0, 0
+        left, right, top, bottom = everywhere.DESK.frame_extents(hwnd)
+        return 0, 0, -(left + right), -(top + bottom)
     visible = wintypes.RECT()
     ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(visible), ctypes.sizeof(visible))  # 9 = real frame
     left, top, right, bottom = win32gui.GetWindowRect(hwnd)
@@ -71,6 +79,10 @@ def glide(hwnd, to):
         left, top, right, bottom = win32gui.GetWindowRect(hwnd)
         start = (left, top, right - left, bottom - top)
         flags = win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE
+        if not everywhere.WINDOWS:
+            # (Linux: each move is a small program run, so no slide: straight to its place)
+            win32gui.SetWindowPos(hwnd, 0, *to, flags)
+            return
         for step in range(1, GLIDE_STEPS + 1):
             t = 1 - (1 - step / GLIDE_STEPS) ** 3
             x, y, w, h = (round(a + (b - a) * t) for a, b in zip(start, to))

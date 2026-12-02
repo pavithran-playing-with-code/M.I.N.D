@@ -3,6 +3,7 @@
 # (Claude / ChatGPT / Gemini: running or done, and the latest answer), even in background tabs.
 # The extension POSTs to /api/browser (server.py); only requests from an extension are accepted.
 import os
+import everywhere
 import json
 import time
 import hashlib
@@ -67,7 +68,7 @@ def chats():
 # ---------- Is the extension installed and on? (read from Chrome's own files, no extension needed) ----------
 def installed():
     # [(profile folder, profile name, on?)] for every Chrome profile that has the M.I.N.D extension
-    base = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data")
+    base = everywhere.chrome_data()
     try:
         with open(os.path.join(base, "Local State"), encoding="utf-8") as f:
             names = json.load(f)["profile"]["info_cache"]

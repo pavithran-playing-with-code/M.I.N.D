@@ -10,6 +10,7 @@
 #   Windows Terminal tab in the right folder, so all the output is there to see.
 import json
 import os
+import everywhere
 import re
 import subprocess
 
@@ -130,6 +131,8 @@ def run(project, command, where="", heard=""):
         manager = places[folder].get("manager", "npm")
         full = f"{manager} install" if line == "install" else (f"{manager} start" if line == "start" and manager == "npm" else f"{manager} run {line}")
     title = f"{short(root, folder)}: {full}"
+    if not everywhere.WINDOWS:
+        return run_in_linux_terminal(title, folder, full, short(root, folder))
     try:  # its own Windows Terminal tab, kept open so the output stays readable
         subprocess.Popen(["wt.exe", "-w", "mind", "new-tab", "--title", title, "-d", folder,
                           "powershell", "-NoExit", "-Command", full], creationflags=subprocess.CREATE_NO_WINDOW)
@@ -189,6 +192,22 @@ def describe(p, root):
         return f"{line.strip()[:60]} ({short(root, p.cwd())})"
     except psutil.Error:
         return p.name()
+
+def run_in_linux_terminal(title, folder, full, where):
+    # Its own terminal window, kept open after the command ends so the output stays readable
+    import shlex
+    import shutil
+    keep_open = f"{full}; echo; echo '[finished: {title}]'; exec bash"
+    for name, words in (("gnome-terminal", ["--title", title, "--working-directory", folder, "--", "bash", "-c", keep_open]),
+                        ("konsole", ["--workdir", folder, "-e", "bash", "-c", keep_open]),
+                        ("xfce4-terminal", ["--title", title, "--working-directory", folder, "-e", "bash -c " + shlex.quote(keep_open)]),
+                        ("x-terminal-emulator", ["-e", "bash", "-c", f"cd {shlex.quote(folder)}; {keep_open}"]),
+                        ("xterm", ["-T", title, "-e", "bash", "-c", f"cd {shlex.quote(folder)}; {keep_open}"])):
+        if shutil.which(name):
+            subprocess.Popen([name] + words, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            print(f"(Terminal: ran '{full}' in {where})")
+            return f"Running '{full}' in {where}, in its own terminal window."
+    return "Couldn't find a terminal app to run it in."
 
 def stop(project, where=""):
     root = project_dir(project)

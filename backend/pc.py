@@ -44,6 +44,10 @@ class INPUT(ctypes.Structure):
 KEYBOARD, UNICODE, KEY_UP = 1, 0x0004, 0x0002
 
 def tap(vk):
+    if everywhere.LINUX and vk in (0xB0, 0xB1, 0xB2, 0xB3):
+        import laptop_linux
+        if laptop_linux.media_key(vk):  # (music keys: straight to the player, on any Linux desktop)
+            return
     user32.keybd_event(vk, 0, 0, 0)
     user32.keybd_event(vk, 0, KEY_UP, 0)
 
@@ -54,6 +58,9 @@ def send_letter(code):
 
 def type_text(text, wait_seconds=0, press_enter=False):
     time.sleep(min(float(wait_seconds), 10))  # give a just-opened app time to load
+    if everywhere.DESK:  # (Linux: the desktop's own typing tool takes the whole text at once)
+        everywhere.DESK.type_text(text + (chr(10) if press_enter else ""))
+        return f"Typed {len(text)} characters" + (" and pressed Enter." if press_enter else ".")
     for ch in text:
         if ch == "\n":
             tap(0x0D)  # Enter
@@ -109,7 +116,7 @@ def press_keys(keys):
     return f"Pressed {keys}."
 
 # ---------- Browser tabs ----------
-BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera"}
+BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera", "chromium", "firefox-esr", "firefox-bin"}
 
 def bring_to_front(hwnd):
     # Windows only lets a program bring a window to the front after a key press
@@ -134,8 +141,27 @@ def bring_to_front(hwnd):
 # Ctrl+Tab through every Chrome window, jumped the screen around and missed a YouTube tab that was open.)
 TAB_EXTRAS = re.compile(r"\s+-\s+(Memory usage|High memory usage|Audio playing|Network error).*$", re.I)
 
+BROWSER_ENDING = re.compile(r"\s+[-\u2014]\s+(Google Chrome|Chromium|Mozilla Firefox|Brave|Microsoft.? Edge|Opera|Vivaldi)$")
+
+class ShowingTab:
+    # Linux: the tab that's SHOWING in a browser window (its name is the window's title). Linux has no
+    # screen-reader way into Chrome's tab strip, so hidden tabs aren't seen: one tab per browser window.
+    def __init__(self, hwnd, name, sounding):
+        self.hwnd = hwnd
+        self.CurrentName = name + (" - Audio playing" if sounding else "")
+
 def browser_tabs():
     # [(window, tab element, tab name)] for every browser tab, the window you're using first
+    if not everywhere.WINDOWS:
+        import audio
+        windows = [w for w in open_windows() if w[2].lower() in BROWSERS and w[3] not in MIND_WINDOWS]
+        mine = target_window()
+        windows.sort(key=lambda w: w[0] != mine)
+        named = [(w[0], BROWSER_ENDING.sub("", w[3])) for w in windows]
+        songs = [n for n in named if "youtube" in n[1].lower()]
+        sounding = audio.chrome_playing()  # (with one YouTube window open, sound from the browser = that one)
+        return [(hwnd, ShowingTab(hwnd, name, sounding and len(songs) == 1 and "youtube" in name.lower()), name)
+                for hwnd, name in named if name and not name.startswith(HUD_TITLE)]
     uia = automation()
     windows = [w for w in open_windows() if w[2].lower() in BROWSERS and w[3] not in MIND_WINDOWS]
     mine = target_window()
@@ -168,6 +194,10 @@ def press_element(element):
 
 def select_tab(hwnd, tab):
     # Makes that tab the visible one in its window, then brings the window forward
+    if isinstance(tab, ShowingTab):  # (Linux: it IS the showing tab)
+        if win32gui.GetForegroundWindow() != hwnd:
+            bring_to_front(hwnd)
+        return
     from comtypes.gen.UIAutomationClient import IUIAutomationSelectionItemPattern
     try:
         tab.GetCurrentPattern(10010).QueryInterface(IUIAutomationSelectionItemPattern).Select()
@@ -180,10 +210,23 @@ def show_tab(hwnd, name):
     # Makes the tab with this name the visible one in that window (nothing is brought forward)
     from comtypes.gen.UIAutomationClient import IUIAutomationSelectionItemPattern
     for window, tab, tab_name in browser_tabs():
+        if window == hwnd and tab_name == name and isinstance(tab, ShowingTab):
+            return True
         if window == hwnd and tab_name == name:
             tab.GetCurrentPattern(10010).QueryInterface(IUIAutomationSelectionItemPattern).Select()
             return True
     return False
+
+def close_showing_tab(hwnd):
+    # Linux: the tab showing in that window is closed with the browser's own key (the window must be in front)
+    mine = target_window()
+    if win32gui.GetForegroundWindow() != hwnd and not bring_to_front(hwnd):
+        return False
+    tap_keys(0x11, ord("W"))  # ctrl+w
+    time.sleep(0.3)
+    if mine and mine != hwnd:
+        give_back(mine)
+    return True
 
 def close_tab(name):
     # Closes every tab whose title has 'name' (each with its own Close button: nothing is brought forward)
@@ -193,6 +236,11 @@ def close_tab(name):
             tabs = matching_tabs(name)
             if not tabs:
                 break
+            if isinstance(tabs[0][1], ShowingTab):
+                close_showing_tab(tabs[0][0])
+                closed += 1
+                time.sleep(0.5)
+                continue
             uia = automation()
             button = tabs[0][1].FindFirst(2, uia.CreatePropertyCondition(30005, "Close"))
             press_element(button)
@@ -222,6 +270,8 @@ def tab_action(name, action="switch"):
     if not tabs:
         return f"No open tab with '{name}' in its title."
     hwnd, tab, title = tabs[0]
+    if action == "close" and isinstance(tab, ShowingTab):
+        return f"Closed: {title}" if close_showing_tab(hwnd) else "Couldn't bring that browser window forward to close its tab."
     if action == "close":
         press_element(tab.FindFirst(2, automation().CreatePropertyCondition(30005, "Close")))
         return f"Closed: {title}"
@@ -242,7 +292,13 @@ def tap_keys(*codes):
 HOME = os.path.expanduser("~")
 FOLDER_ROOTS = [os.path.join(HOME, d) for d in ("Desktop", "Documents", "Downloads", "source", "projects")]
 SKIP_FOLDERS = {"node_modules", "venv", "__pycache__", "dist", "build", "site-packages"}
-VSCODE = os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Programs\Microsoft VS Code\Code.exe")
+if everywhere.WINDOWS:
+    VSCODE = os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Programs\Microsoft VS Code\Code.exe")
+else:
+    import shutil as _shutil
+    # (Linux / Mac: the "code" command; also the snap and the open-source builds)
+    VSCODE = next((found for found in (_shutil.which(n) for n in ("code", "codium", "code-insiders")) if found),
+                  "/snap/bin/code")
 folders = []  # every folder under Desktop, Documents... (made in the background, ~5 seconds)
 project_folders = []  # the ones that are code projects (have .git or package.json), found in the same scan
 
@@ -445,6 +501,16 @@ def whatsapp_chat(name, message="", send=False, phone=""):
     # without, it searches the name in WhatsApp and opens the top result.
     # A message is typed in; it's only sent when send=True (you clearly said "send").
     from urllib.parse import quote
+    if not everywhere.WINDOWS:
+        # Linux has no WhatsApp app: WhatsApp Web, straight on that person's chat with the message ready.
+        # It needs their saved number (finding a chat by name inside the web page isn't there yet).
+        if not phone:
+            return (f"On Linux I open WhatsApp chats by number. {name}'s number isn't saved yet: ask them for it and "
+                    "call save_contact, then try again. Nothing was opened.")
+        number = re.sub(r"[^0-9]", "", str(phone))
+        open_in_browser(f"https://web.whatsapp.com/send?phone={number}&text={quote(message)}")
+        return (f"Opened {name}'s chat in WhatsApp Web" + (" with the message typed in. It is NOT sent: they press "
+                "Enter to send it (say exactly that)." if message else "."))
     if phone:
         os.startfile(f"whatsapp://send?phone={phone}&text={quote(message)}")
         time.sleep(3)
@@ -694,6 +760,14 @@ def my_family():
 # Windows' own desktop window: closing it opens the shut down dialog, so never touch it
 NEVER_CLOSE = {"Program Manager"}
 
+SAME_AS_CHROME = {"chromium", "chromium-browser", "chromium-bin", "google-chrome", "google-chrome-stable"}
+
+def app_name(pid):
+    # The app's short name ("chrome", "code", "whatsapp"). Linux's Chromium is the same browser as Chrome
+    # under another name, so it answers to "chrome" everywhere Mind looks for the browser.
+    name = psutil.Process(pid).name().removesuffix(".exe")
+    return "chrome" if name.lower() in SAME_AS_CHROME else name
+
 def open_windows():
     # (window, process id, app name, title) for every visible window with a title
     found = []
@@ -702,7 +776,7 @@ def open_windows():
         if win32gui.IsWindowVisible(hwnd) and title and title not in NEVER_CLOSE:
             pid = win32process.GetWindowThreadProcessId(hwnd)[1]
             try:
-                app = psutil.Process(pid).name().removesuffix(".exe")
+                app = app_name(pid)
             except psutil.Error:
                 return
             found.append((hwnd, pid, app, title))
@@ -762,6 +836,9 @@ def system_info(include_apps=False):
     return ". ".join(parts) + "."
 
 def lock_pc():
+    if everywhere.LINUX:
+        import desk_linux
+        return "PC locked." if desk_linux.lock_screen() else "Couldn't lock the screen on this desktop."
     user32.LockWorkStation()
     return "PC locked."
 
@@ -819,7 +896,7 @@ def ask_eyes(shot, question):
 # ---------- Chrome profiles (one per Google account) ----------
 # "Open YouTube with my skybluefo mail" -> that account's own Chrome window.
 # Chrome lists its profiles (folder, name, email) in its "Local State" settings file.
-CHROME_STATE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "User Data", "Local State")
+CHROME_STATE = os.path.join(everywhere.chrome_data(), "Local State")
 
 def chrome_profiles():
     # [(folder, name, email)], e.g. ("Profile 2", "Arjun", "someone@gmail.com")
@@ -962,7 +1039,7 @@ def window_app(hwnd):
     pid = win32process.GetWindowThreadProcessId(hwnd)[1]
     if pid not in app_names:
         try:
-            app_names[pid] = psutil.Process(pid).name().removesuffix(".exe")
+            app_names[pid] = app_name(pid)
         except psutil.Error:
             return ""
     return app_names[pid]
@@ -1239,6 +1316,19 @@ def automation():
 def clickables(hwnd, unique=True):
     # [(top, left, name, kind, element)] for every named, visible link/button/item in the window
     # (unique=False keeps repeated names, like the many "Copy" buttons in a chat)
+    if not everywhere.WINDOWS:
+        # Linux: the lines of text seen in the window (read from a picture of it)
+        if not everywhere.DESK or not everywhere.DESK.can_read():
+            return []
+        items, seen = [], set()
+        for element in everywhere.DESK.read_window(hwnd):
+            name = element.CurrentName
+            if unique and name in seen:
+                continue
+            seen.add(name)
+            box = element.CurrentBoundingRectangle
+            items.append((box.top, box.left, name, "text", element))
+        return items
     uia = automation()
     condition = None
     for type_id in CLICKABLE:
@@ -1317,6 +1407,9 @@ def click(which):
 
 def mouse_click(point):
     # A real left click at a screen point (physical pixels, as the accessibility system gives them)
+    if everywhere.DESK:
+        everywhere.DESK.run("xdotool", "mousemove", str(int(point[0])), str(int(point[1])), "click", "1")
+        return
     user32.SetPhysicalCursorPos(point[0], point[1])
     user32.mouse_event(0x0002, 0, 0, 0, 0)  # left button down
     user32.mouse_event(0x0004, 0, 0, 0, 0)  # left button up
@@ -1514,6 +1607,10 @@ def set_clipboard(text):
 
 def page_text(hwnd):
     # All the text of the page/app in the window, in reading order (via the screen-reader API)
+    if not everywhere.WINDOWS:
+        if not everywhere.DESK or not everywhere.DESK.can_read():
+            raise RuntimeError("reading a window's text isn't set up on this desktop: use the look tool instead")
+        return "\n".join(item.CurrentName for item in everywhere.DESK.read_window(hwnd))
     uia = automation()
     from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
     root = uia.ElementFromHandle(hwnd)
@@ -1617,6 +1714,30 @@ AI_CHAT_TITLE = re.compile(r"\b(Claude|ChatGPT|Gemini)\b", re.I)  # a window sho
 CHAT_ASKS = re.compile(r"\b(continue|ask|tell|reply|answer|send|carry on|keep going|go ahead)\b", re.I)
 CHAT_BOX = re.compile(r"prompt|message|reply|ask|chat|write", re.I)  # an AI chat's own text box name
 
+def type_into_seen(hwnd, box, text, enter):
+    # Linux: the box is found by the words seen in or beside it ("Search", "Message"...) and clicked with the
+    # mouse; no box named (or an AI chat's prompt) = whatever has the typing cursor in that window
+    if not everywhere.DESK:
+        return "Can't type into other windows on this desktop (Wayland blocks it). They can click the box and type."
+    if win32gui.GetForegroundWindow() != hwnd:
+        bring_to_front(hwnd)
+        time.sleep(0.3)
+    want, name = squash(box), ""
+    if want:
+        scored = [(1.0 if squash(n) == want else 0.9 if want in squash(n) else
+                   difflib.SequenceMatcher(None, want, squash(n)).ratio(), n, e) for _, _, n, _, e in clickables(hwnd)]
+        best = max(scored, key=lambda x: x[0]) if scored else (0, "", None)
+        if best[0] >= 0.6:
+            name, spot = best[1], best[2].CurrentBoundingRectangle
+            mouse_click(((spot.left + spot.right) // 2, (spot.top + spot.bottom) // 2))
+            time.sleep(0.3)
+        elif not AI_CHAT_TITLE.search(win32gui.GetWindowText(hwnd)):
+            return (f"Couldn't see a box called {box} in that window. If the typing cursor is already in the right "
+                    "place, use type_text instead.")
+    tap_keys(CTRL, 0x41)  # select what's already there, so the new text replaces it
+    type_text(text, press_enter=enter)
+    return f"Typed into {name or 'the box with the cursor'}" + (" and pressed Enter." if enter else " (Enter not pressed).")
+
 def type_into(box="", text=""):
     # The type_into tool: puts text into a box by its name ("Search", "Message", "Email"...) in the
     # window you're using, and presses Enter only if you said search/send/enter.
@@ -1630,6 +1751,8 @@ def type_into(box="", text=""):
         return "Not typed: only type when the user asks to type, write, search or fill something."
     if not hwnd or not text:
         return "No window or no text."
+    if not everywhere.WINDOWS:
+        return type_into_seen(hwnd, box, text, bool(WANTS_ENTER.search(said)) or asking_ai)
     uia = automation()
     condition = None
     for type_id in TEXT_BOXES:
@@ -1725,6 +1848,48 @@ QUIET_SIZE = (360, 240)    # the little window shown in the bottom-right corner 
 QUIET_MAX_WAIT = 15        # seconds to wait for the sound before minimizing anyway
 music_window = {"hwnd": None}  # the little window the last song opened in (closed when the next song opens)
 
+music_player = {"process": None}  # Linux: Mind's own small music window (one at a time)
+
+def open_song_window(chrome, url):
+    # Linux / Mac: the song plays in Mind's OWN small browser window (its own settings folder, allowed to
+    # start videos by itself). Why not a tab in your Chrome, like on Windows: a Chrome that hasn't watched
+    # much YouTube refuses to start a video without a real key press, and after YouTube's opening ad the song
+    # itself stayed paused (seen on the test desktop: sound for 18 s, then silence). This way it just plays,
+    # on every desktop (Wayland too), and the next song replaces it. A named account still uses your Chrome.
+    old = music_player["process"]
+    if old and old.poll() is None:
+        old.terminate()  # the song before
+        try:
+            old.wait(3)
+        except subprocess.TimeoutExpired:
+            old.kill()
+    mine = target_window() if everywhere.DESK else None
+    before = set(chrome_windows()) if everywhere.DESK else set()
+    width, height = 420, 300
+    place = []
+    if everywhere.DESK:
+        right, bottom = win32api.GetSystemMetrics(0), win32api.GetSystemMetrics(1)
+        place = [f"--window-position={right - width - 12},{bottom - height - 70}"]
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "music_chrome")
+    music_player["process"] = subprocess.Popen(
+        [chrome, f"--user-data-dir={folder}", "--autoplay-policy=no-user-gesture-required", "--no-first-run",
+         "--no-default-browser-check", f"--window-size={width},{height}"] + place + [url],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def out_of_the_way():
+        # The little window goes behind your other windows and you get the keyboard back
+        for _ in range(80):
+            time.sleep(0.1)
+            fresh = [h for h in chrome_windows() if h not in before]
+            if fresh:
+                music_window["hwnd"] = fresh[0]
+                everywhere.DESK.tuck_behind(fresh[0])
+                give_back(mine)
+                return
+    if everywhere.DESK:
+        threading.Thread(target=out_of_the_way, daemon=True).start()
+    return True
+
 def open_quietly(url, profile_folder=""):
     # Opens a page without disturbing your work: as a tab in that account's Chrome window (shown ~1 s,
     # then your window comes back), or, if it has no window, a small corner window that minimizes once it plays.
@@ -1734,6 +1899,13 @@ def open_quietly(url, profile_folder=""):
     chrome = hud.chrome_path()
     if not chrome:
         return False
+    if not everywhere.WINDOWS and not profile_folder:
+        return open_song_window(chrome, url)
+    if not everywhere.WINDOWS and not everywhere.DESK:
+        # (a named account on a desktop where Mind can't see windows, e.g. Wayland: just open it there)
+        subprocess.Popen([chrome, f"--profile-directory={profile_folder}", url],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
     mine = target_window()
     # Only ONE music window: the old song's window (opened by M.I.N.D) is closed first
     old = music_window["hwnd"]
@@ -1746,6 +1918,11 @@ def open_quietly(url, profile_folder=""):
     if audio.chrome_playing():  # an old song in a tab: pause it, so two don't play at once
         tap(0xB3)  # media play/pause key
         time.sleep(0.4)
+    if everywhere.DESK:
+        for _ in range(12):  # (Linux: let the old song's sound really end, so the new one's start can be heard)
+            if not audio.chrome_playing():
+                break
+            time.sleep(0.2)
     already_playing = audio.chrome_playing()  # (then the sound can't tell us when the new song starts)
     titles = {h: win32gui.GetWindowText(h) for h in chrome_windows()}
     folder = [f"--profile-directory={profile_folder}"] if profile_folder else []
@@ -1768,6 +1945,9 @@ def open_quietly(url, profile_folder=""):
                 time.sleep(0.1)
             time.sleep(1.0)
             music_window["hwnd"] = None  # (a tab in your window: never closed by M.I.N.D)
+            if everywhere.DESK and not already_playing:
+                threading.Thread(target=lambda: (give_back(mine), press_play_if_stuck(front, mine, 4.0)), daemon=True).start()
+                return True
             give_back(mine)
             return True
     if not new:
@@ -1782,9 +1962,42 @@ def open_quietly(url, profile_folder=""):
     threading.Thread(target=hide_when_playing, args=(new, already_playing), daemon=True).start()
     return True
 
+def press_play_if_stuck(window, mine=None, wait=6.0):
+    # Linux: a Chrome that hasn't played much YouTube yet won't start a video by itself (it waits for a
+    # real key or click). No sound after a few seconds = bring it up, press YouTube's own play key, and
+    # give your window the keyboard back at once. That key is play AND pause, so if the video had just begun
+    # by itself the press paused it: still silent 8 s later = one more press. Either way it ends up playing.
+    import audio
+
+    def sound_within(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            if audio.chrome_playing():
+                return True
+            time.sleep(0.3)
+        return False
+
+    back_to = mine or target_window()
+    if sound_within(wait):
+        return False
+    for _ in range(2):
+        if not win32gui.IsWindow(window) or "youtube" not in win32gui.GetWindowText(window).lower():
+            return False
+        if not bring_to_front(window):
+            return False
+        tap(ord("K"))
+        time.sleep(0.3)
+        if back_to and back_to != window:
+            give_back(back_to)
+        if sound_within(8):
+            return True
+    return False
+
 def hide_when_playing(window, already_playing):
     # Minimize the little music window once it makes sound (or after QUIET_MAX_WAIT)
     import audio
+    if everywhere.DESK and not already_playing:
+        press_play_if_stuck(window)
     start = time.time()
     while time.time() - start < QUIET_MAX_WAIT and win32gui.IsWindow(window):
         if time.time() - start > (5 if already_playing else 1) and (already_playing or audio.chrome_playing()):
@@ -1794,4 +2007,9 @@ def hide_when_playing(window, already_playing):
         time.sleep(0.5)  # let playback settle before hiding it
         win32gui.SetWindowPos(window, win32con.HWND_NOTOPMOST, 0, 0, 0, 0,
                               win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
-        win32gui.ShowWindow(window, 7)  # SW_SHOWMINNOACTIVE: minimized, without taking the keyboard
+        if everywhere.DESK:
+            # Linux: Chrome pauses a video that started by itself ~7 s after its window is minimized (seen on
+            # the test desktop), so the little window is tucked BEHIND your other windows instead
+            everywhere.DESK.tuck_behind(window)
+        else:
+            win32gui.ShowWindow(window, 7)  # SW_SHOWMINNOACTIVE: minimized, without taking the keyboard

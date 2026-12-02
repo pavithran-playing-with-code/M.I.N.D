@@ -254,6 +254,9 @@ class LASTINPUTINFO(ctypes.Structure):
 
 def idle_seconds():
     # Seconds since you last pressed a key or moved the mouse
+    if not everywhere.WINDOWS:
+        import desk_linux
+        return desk_linux.idle_seconds() if everywhere.LINUX else 0.0
     info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
     ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
     return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000

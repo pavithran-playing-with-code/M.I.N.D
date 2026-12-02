@@ -1,5 +1,5 @@
 {
-  "version": 43,
+  "version": 44,
   "date": "2026-12-02",
-  "notes": "Linux: Mind's voice lines play, apps open from the apps menu, and the installer gets Google Chrome on Ubuntu."
+  "notes": "Mind on Linux: floating reactor, window control, music, typing, reading and clicking the screen, notifications, layouts, brightness and more. Install with: bash install.sh"
 }

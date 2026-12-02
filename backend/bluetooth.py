@@ -63,6 +63,9 @@ def words(raw):
 
 def batteries():
     # {device name: percent} for every CONNECTED Bluetooth device that tells Windows its battery
+    if not everywhere.WINDOWS:
+        import laptop_linux
+        return laptop_linux.bluetooth_batteries() if everywhere.LINUX else {}
     found = {}
     devices = setupapi.SetupDiGetClassDevsW(None, None, None, ALL_CLASSES | PRESENT)
     if not devices or devices == ctypes.c_void_p(-1).value:

@@ -37,6 +37,17 @@ CHROME_NAMES = ("chrome.exe",) if WINDOWS else ("chrome", "chromium", "chromium-
                                                 "google chrome")
 
 
+def chrome_data():
+    # The folder where Chrome keeps its profiles ("User Data" on Windows)
+    if WINDOWS:
+        return os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "User Data")
+    home = os.path.expanduser("~")
+    places = [os.path.join(home, "Library", "Application Support", "Google", "Chrome")] if MAC else [
+        os.path.join(home, ".config", "google-chrome"), os.path.join(home, ".config", "chromium"),
+        os.path.join(home, "snap", "chromium", "common", "chromium"), os.path.join(home, ".config", "BraveSoftware", "Brave-Browser")]
+    return next((p for p in places if os.path.isdir(p)), places[0])
+
+
 def chrome():
     # Where Chrome (or a browser built on it) is on Linux / Mac; None = not installed
     import shutil
@@ -179,10 +190,23 @@ class StandIns(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         return None  # (everyone else gets the honest "not installed")
 
     def create_module(self, spec):
+        if DESK and spec.name in DESK.MODULES:
+            return DESK.MODULES[spec.name](spec.name)  # (the real Linux way: desk_linux.py)
         return StandIn(spec.name)
 
     def exec_module(self, module):
         pass
+
+
+DESK = None  # desk_linux, when this is a Linux desktop where windows / keys / clipboard can be used
+
+
+class WinDll(Nothing):
+    # ctypes.windll on Linux: user32 (keys, mouse, lock) is real, everything else is "nothing"
+    def __getattr__(self, name):
+        if name == "user32" and DESK:
+            return DESK.User32()
+        return Nothing.__getattr__(self, name)
 
 
 def make_it_load():
@@ -196,6 +220,14 @@ def make_it_load():
     mimetypes.init()
     sys.meta_path.insert(0, StandIns())
     ctypes.windll = Nothing()
+    global DESK
+    if LINUX:
+        sys.path.insert(0, HERE)
+        import desk_linux
+        if desk_linux.usable():
+            # A Linux desktop that lets apps work with windows (X11): windows, keys, mouse and clipboard are real
+            DESK = desk_linux
+            ctypes.windll = WinDll()
     ctypes.oledll = Nothing()
     ctypes.WinDLL = lambda *args, **kwargs: Nothing()
     ctypes.WINFUNCTYPE = ctypes.CFUNCTYPE

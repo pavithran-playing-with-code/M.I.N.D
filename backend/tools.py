@@ -909,6 +909,10 @@ def checked_answer(query, found):
 VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE = 0xAF, 0xAE, 0xAD
 
 def press_key(key, times=1):
+    if everywhere.LINUX and key in (0xB0, 0xB1, 0xB2, 0xB3):
+        import laptop_linux
+        if laptop_linux.media_key(key):  # (music keys: straight to the player, on any Linux desktop)
+            return
     for _ in range(times):
         ctypes.windll.user32.keybd_event(key, 0, 0, 0)  # key down
         ctypes.windll.user32.keybd_event(key, 0, 2, 0)  # key up

@@ -622,8 +622,8 @@ if server.hud_ready():
     # "Mind, open the HUD" or a click on the reactor brings the HUD.
     if settings.on("floating"):
         floating.show(profile.get("floating_position", "bottom-right"), profile.get("floating_offset", (0, 0)))
-    if not everywhere.WINDOWS:
-        hud.open_hud()  # (no floating reactor on Linux yet: the HUD is Mind's face there, so it opens at start)
+    if not everywhere.WINDOWS and not (settings.on("floating") and os.environ.get("DISPLAY")):
+        hud.open_hud()  # (no floating reactor to show: the HUD is Mind's face, so it opens at start)
 else:
     print("HUD not built yet. From the M.I.N.D folder run: npm run build")
 

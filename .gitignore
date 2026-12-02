@@ -50,6 +50,7 @@ backend/voiceprint.npy
 backend/hearing_test/
 backend/live_chrome/
 backend/hud_chrome/
+backend/music_chrome/
 
 backend/workspace.json
 

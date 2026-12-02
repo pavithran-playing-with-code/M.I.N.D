@@ -18,6 +18,7 @@ backend/calls.py
 backend/care.py
 backend/chores.py
 backend/designs.py
+backend/desk_linux.py
 backend/diary.py
 backend/direct.py
 backend/ears.py
@@ -25,12 +26,14 @@ backend/everywhere.py
 backend/feedback.py
 backend/finder.py
 backend/floating.py
+backend/floating_linux.py
 backend/gmail.py
 backend/guard.py
 backend/hud.py
 backend/icons.py
 backend/info.py
 backend/laptop.py
+backend/laptop_linux.py
 backend/layouts.py
 backend/learn.py
 backend/life.py

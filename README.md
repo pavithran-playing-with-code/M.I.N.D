@@ -16,12 +16,16 @@ You need: a Windows 10/11 laptop with a mic, and a Google account.
 
 Then just say **"Hey Mind"**, or "Mind, what can you do?"
 
-### On Linux (new, still growing)
+### On Linux (Ubuntu and friends)
 1. Download the ZIP the same way and unzip it.
-2. Open a terminal in the folder and run: `bash install.sh`
-3. The same setup screen opens. To turn it off: `backend/stop_mind.sh`. To turn it on: **M.I.N.D** in your apps menu.
+2. Open a terminal in the folder and run: `bash install.sh` (it asks for your password once).
+3. The same setup screen opens. To turn it off: `backend/stop_mind.sh`. To turn it on: **M.I.N.D** in your apps menu (it also starts when you log in).
 
-Works on Linux today (early version): typing to Mind and its answers, the HUD, opening apps, reminders, notes, weather, news, web search, mail. Talking to it needs Chrome or Chromium. Still Windows-only for now: the floating reactor, controlling windows and apps, WhatsApp, reading the screen, the phone app's setup.
+On Linux Mind talks and listens, shows its HUD and floating reactor, opens apps and websites, plays music, controls windows (move, close, arrange), types, reads and clicks what's on screen, reads notifications out, sets reminders and notes, checks weather, news and mail, and controls volume and brightness.
+
+Two things to know:
+- **Window control needs "Xorg" mode.** New Ubuntu versions start in "Wayland" mode, which doesn't let any app touch other windows. Log out, click your name, click the gear at the bottom right, pick **Ubuntu on Xorg**, log in. Everything else works in both modes.
+- Still Windows-only for now: Jarvis mode, guard mode, WhatsApp by name, and seeing your laptop's windows from the phone app.
 
 **Phone app (optional):** say **"Mind, set up my phone"** and scan the QR code with your phone's camera. Nothing to install on the phone.
 

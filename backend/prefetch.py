@@ -1,5 +1,6 @@
 # Downloads the models M.I.N.D needs before its first start (the installer runs this): the wake word model
 # (Vosk, ~40 MB) and the voice fingerprint model (~25 MB). Run again any time: finished downloads are kept.
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import sys
 
 def main():

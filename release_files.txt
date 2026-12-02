@@ -6,6 +6,8 @@ backend/about_mind.md
 backend/alerts.py
 backend/apps.py
 backend/audio.py
+backend/audio_linux.py
+backend/audio_windows.py
 backend/autostart.py
 backend/bluetooth.py
 backend/brain.py
@@ -19,6 +21,7 @@ backend/designs.py
 backend/diary.py
 backend/direct.py
 backend/ears.py
+backend/everywhere.py
 backend/feedback.py
 backend/finder.py
 backend/floating.py
@@ -61,8 +64,10 @@ backend/showcase.py
 backend/shrink.py
 backend/speaker.py
 backend/start_mind.bat
+backend/start_mind.sh
 backend/state.py
 backend/stop_mind.bat
+backend/stop_mind.sh
 backend/sysmap.py
 backend/taskbar.py
 backend/terminals.py
@@ -93,6 +98,7 @@ extension/manifest.json
 index.html
 install.bat
 install.ps1
+install.sh
 package-lock.json
 package.json
 public/favicon.png

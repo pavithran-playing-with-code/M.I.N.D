@@ -7,6 +7,7 @@
 # doesn't come up within 2 minutes, puts the old files back and starts the old one (rollback).
 # Personal files (.env, profile.json, memory...) are never in a release, so they're never touched.
 # The owner's own copy (it has a .git folder) never updates itself: it IS where updates come from.
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import json
 import os
 import shutil
@@ -152,7 +153,7 @@ def update_mind(action="check"):
 
 def start_update(quiet=False):
     # The helper runs separately (M.I.N.D must be closed while its files are replaced)
-    python = os.path.join(BACKEND, "venv", "Scripts", "python.exe")
+    python = everywhere.PYTHON
     subprocess.Popen([python, os.path.abspath(__file__), "apply", str(os.getpid())], cwd=BACKEND,
                      creationflags=NO_WINDOW | 0x00000008)  # (detached: it outlives M.I.N.D)
     def later():
@@ -186,7 +187,7 @@ def wait_closed(pid):
     time.sleep(1.5)
 
 def start_mind():
-    subprocess.Popen([os.path.join(BACKEND, "venv", "Scripts", "pythonw.exe"), "main.py"], cwd=BACKEND,
+    subprocess.Popen([everywhere.PYTHONW, "main.py"], cwd=BACKEND,
                      creationflags=NO_WINDOW | 0x00000008)
 
 def healthy(seconds=120):
@@ -257,7 +258,7 @@ def apply(pid):
                 os.remove(os.path.join(ROOT, name))
             except OSError:
                 pass
-        python = os.path.join(BACKEND, "venv", "Scripts", "python.exe")
+        python = everywhere.PYTHON
         if lock_changed:
             log("New Python parts: installing")
             subprocess.run([python, "-m", "pip", "install", "-r", "requirements-lock.txt", "--disable-pip-version-check"],

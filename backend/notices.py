@@ -8,6 +8,7 @@ import asyncio
 import re
 import threading
 import time
+import everywhere
 
 import win32gui
 import win32process
@@ -143,4 +144,6 @@ def loop():
         time.sleep(CHECK_EVERY)
 
 def start():
+    if not everywhere.WINDOWS:
+        return  # (Linux has no one notification centre to read; its own way comes in a later step)
     threading.Thread(target=loop, daemon=True).start()

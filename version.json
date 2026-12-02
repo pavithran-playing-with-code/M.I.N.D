@@ -1,5 +1,5 @@
 {
-  "version": 41,
-  "date": "2026-11-30",
-  "notes": "'Mind, connect to my TWS' finds the device you named and connects it"
+  "version": 42,
+  "date": "2026-12-02",
+  "notes": "Mind now also runs on Linux (early version): bash install.sh. First-time setup no longer makes Mind's listening loop spin. Mind keeps working by typing when there's no microphone."
 }

@@ -1,5 +1,6 @@
 # Ears: wake word (Vosk, offline) and speech to text
 # (Groq's free Whisper in the cloud: fast and accurate; local Whisper as a backup when offline).
+import everywhere
 import os
 import subprocess
 import tempfile
@@ -101,9 +102,34 @@ noise_level = 20       # the room's background noise; set by calibrate()
 profile.setdefault("wake_word", DEFAULT_WAKE_WORD)
 save_profile()
 
+class SilentMic:
+    # Stands in when there's no microphone (a desktop PC without one, a server): it "hears" silence, so
+    # everything that listens keeps working and Mind is used by typing. Nothing else has to know.
+    def read(self, frames, exception_on_overflow=False):
+        time.sleep(frames / RATE)
+        return bytes(frames * 2)
+
+    def stop_stream(self):
+        pass
+
+    def close(self):
+        pass
+
+no_mic = {"since": 0.0}  # when the microphone last failed to open (tried again every 30 s)
+
 def open_mic():
-    return mic.open(format=pyaudio.paInt16, channels=1, rate=RATE,
-                    input=True, frames_per_buffer=CHUNK)
+    if time.time() - no_mic["since"] > 30:
+        try:
+            stream = mic.open(format=pyaudio.paInt16, channels=1, rate=RATE, input=True, frames_per_buffer=CHUNK)
+            if no_mic["since"]:
+                print("(The microphone is back.)")
+            no_mic["since"] = 0.0
+            return stream
+        except OSError as problem:
+            if not no_mic["since"]:
+                print(f"(No microphone found: Mind works by typing until one is plugged in. {str(problem)[:60]})")
+            no_mic["since"] = time.time()
+    return SilentMic()
 
 def close_mic(stream):
     stream.stop_stream()
@@ -649,7 +675,7 @@ def offline_helper():
     env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}  # (it may use every core)
     if cached:
         env["HF_HUB_OFFLINE"] = "1"
-    process = subprocess.Popen([os.path.join(here, "venv", "Scripts", "python.exe"), os.path.join(here, "offline_hearing.py"),
+    process = subprocess.Popen([everywhere.PYTHON, os.path.join(here, "offline_hearing.py"),
                                 "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                env=env, creationflags=subprocess.CREATE_NO_WINDOW)
     answers = queue.Queue()

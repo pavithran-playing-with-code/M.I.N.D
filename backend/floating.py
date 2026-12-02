@@ -3,6 +3,7 @@
 # shown in a "layered" Windows window, so each pixel can be see-through.
 # Colors: blue = waiting / speaking, gold = listening / thinking, red = offline (mic off).
 import ctypes
+import everywhere
 import math
 import queue
 import threading
@@ -1139,6 +1140,8 @@ def is_shown():
 
 def show(corner="bottom-right", offset=(0, 0)):
     global thread
+    if not everywhere.WINDOWS:
+        return  # (the reactor is drawn with Windows' own window tricks: its Linux version comes in a later step)
     if is_shown():
         commands.put(("move", (corner, tuple(offset))))
         return

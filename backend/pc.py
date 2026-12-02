@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import everywhere
 import re
 import time
 import base64
@@ -744,8 +745,8 @@ def system_info(include_apps=False):
     parts.append(f"CPU {psutil.cpu_percent(interval=None)}% busy")
     ram = psutil.virtual_memory()
     parts.append(f"RAM {ram.percent}% used ({ram.available / 2**30:.1f} GB free of {ram.total / 2**30:.0f} GB)")
-    disk = psutil.disk_usage("C:\\")
-    parts.append(f"C: drive {disk.free / 2**30:.0f} GB free")
+    disk = psutil.disk_usage(everywhere.DISK)
+    parts.append(f"{'C: drive' if everywhere.WINDOWS else 'Disk'} {disk.free / 2**30:.0f} GB free")
     if not include_apps:
         return ". ".join(parts) + "."
     # Apps using the most memory (slower: checks every running program)

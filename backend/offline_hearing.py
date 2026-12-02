@@ -9,6 +9,7 @@
 #   python offline_hearing.py <raw 16 kHz sound file> <model> <language or ""> <hint file>   (one go, prints the text)
 # (Starting a new copy for every recording loaded the model each time: on a busy laptop several copies at once
 # took over 40 s each and nothing was heard.)
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import json
 import sys
 import numpy as np

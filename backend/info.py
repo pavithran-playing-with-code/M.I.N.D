@@ -3,6 +3,7 @@
 import os
 import re
 import time
+import everywhere
 import threading
 import subprocess
 import http.client
@@ -33,10 +34,28 @@ def system():
 # ---------- Wi-Fi (asks Windows; saved for 10 seconds so it isn't asked too often) ----------
 wifi_cache = {"time": 0, "data": None}
 
+def wifi_linux():
+    # nmcli comes with NetworkManager (Ubuntu, Fedora, Mint...). Lines look like "yes:HomeWifi:72"
+    try:
+        out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi"], capture_output=True,
+                             text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None  # (no nmcli, or on a cable)
+    for line in out.splitlines():
+        active, _, rest = line.partition(":")
+        name, _, signal = rest.rpartition(":")
+        if active == "yes" and name:
+            return {"name": name.replace("\\:", ":"), "signal": int(signal) if signal.isdigit() else None}
+    return None
+
 def wifi():
     if time.time() - wifi_cache["time"] < 10:
         return wifi_cache["data"]
     data = None
+    if not everywhere.WINDOWS:
+        data = wifi_linux()
+        wifi_cache.update(time=time.time(), data=data)
+        return data
     try:
         out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True,
                              timeout=5, creationflags=subprocess.CREATE_NO_WINDOW).stdout

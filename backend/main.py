@@ -12,6 +12,7 @@
 #   server.py  web server for the HUD
 #   info.py    battery, Wi-Fi, internet speed      alerts.py  speaks up by itself
 #   autostart.py  "python autostart.py on" makes M.I.N.D start with Windows
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import os
 import sys
 # Started from a VS Code terminal, M.I.N.D inherits ELECTRON_RUN_AS_NODE, which turns every Electron app it
@@ -263,6 +264,9 @@ def show_waiting():
 def ready_to_speak():
     if not (reminder_due() or bool(state.alerts)):
         return False
+    import setup
+    if setup.needed():
+        return False  # (first-run setup: alerts wait. Saying "ready" here made the listening loop spin non-stop)
     if good_moment():
         return True
     show_waiting()
@@ -618,6 +622,8 @@ if server.hud_ready():
     # "Mind, open the HUD" or a click on the reactor brings the HUD.
     if settings.on("floating"):
         floating.show(profile.get("floating_position", "bottom-right"), profile.get("floating_offset", (0, 0)))
+    if not everywhere.WINDOWS:
+        hud.open_hud()  # (no floating reactor on Linux yet: the HUD is Mind's face there, so it opens at start)
 else:
     print("HUD not built yet. From the M.I.N.D folder run: npm run build")
 

@@ -3,6 +3,7 @@
 #   python autostart.py on    -> start with Windows
 #   python autostart.py off   -> stop starting with Windows
 # It just puts a shortcut in Windows' Startup folder (open it with Win+R, then shell:startup).
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import os
 import sys
 import win32com.client

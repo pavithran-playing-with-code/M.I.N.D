@@ -7,6 +7,7 @@
 # The video work runs as its OWN program (python shrink.py <video> <height>), never inside M.I.N.D: heavy video
 # work in M.I.N.D could make its voice stutter, and a crash in the video library can't take M.I.N.D down.
 # It prints "P <percent>" lines, then "OUT <path>" or "ERR <reason>".
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import os
 import subprocess
 import sys
@@ -22,7 +23,7 @@ SIZES = {720: 1_600_000, 480: 750_000}  # height -> video bits per second
 jobs = {}  # original path -> {"percent", "out", "error", "done", "height", "process"}
 lock = threading.Lock()
 NO_WINDOW = 0x08000000
-PYTHON = os.path.join(HERE, "venv", "Scripts", "python.exe")
+PYTHON = everywhere.PYTHON
 
 def clean():
     try:

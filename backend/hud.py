@@ -2,6 +2,7 @@
 # no address bar, like a desktop app), reuses it if it's already open, and closes it
 # when M.I.N.D turns off. (A web page isn't allowed to close its own tab, but this is.)
 import os
+import everywhere
 import time
 import threading
 import subprocess
@@ -14,6 +15,8 @@ URL = "http://localhost:8000"
 TITLE = "M.I.N.D"  # the HUD page's title: an app window shows exactly this (a tab adds " - Google Chrome")
 
 def chrome_path():
+    if not everywhere.WINDOWS:
+        return everywhere.chrome()
     for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
         try:
             key = winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe")
@@ -45,7 +48,25 @@ def bring_to_front(hwnd):
     except Exception:
         pass
 
+linux_hud = {"window": None}  # the HUD window Mind opened on Linux / Mac (its program, to know if it's still open)
+
+def open_elsewhere():
+    # Linux / Mac: the same app window (no tabs, no address bar). Mind can't look at other windows there yet,
+    # so it remembers the one it opened: still open = nothing more to open.
+    if linux_hud["window"] and linux_hud["window"].poll() is None:
+        return
+    chrome = chrome_path()
+    if not chrome:
+        webbrowser.open(URL)  # no Chrome-type browser: a normal tab in the default one
+        return
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hud_chrome")  # its own small settings folder
+    linux_hud["window"] = subprocess.Popen(
+        [chrome, f"--app={URL}", f"--user-data-dir={folder}", "--start-maximized", "--no-first-run",
+         "--no-default-browser-check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
 def open_hud():
+    if not everywhere.WINDOWS:
+        return open_elsewhere()
     import overlay
     if overlay.running():
         # Jarvis mode is on: it IS the HUD (pictures too). Opening the normal one as well showed everything twice.
@@ -81,6 +102,8 @@ def big_when_open():
             return
 
 def close_hud():
+    if linux_hud["window"] and linux_hud["window"].poll() is None:
+        linux_hud["window"].terminate()
     import floating
     import live_window
     floating.hide()  # the floating reactor too

@@ -1,6 +1,6 @@
 # M.I.N.D
 
-Your own J.A.R.V.I.S.-style voice assistant for Windows. Say **"Mind"**, talk normally, and it understands you and acts: opens apps, projects and websites, plays music, reads your screen, sends WhatsApp messages, tells you when Claude/ChatGPT finish your prompts, searches the web, sets reminders, guards your laptop, shows a life dashboard, and remembers things about you. It also has its own phone app (see and control the laptop, talk to Mind, files, notifications).
+Your own J.A.R.V.I.S.-style voice assistant for Windows (and now Linux). Say **"Mind"**, talk normally, and it understands you and acts: opens apps, projects and websites, plays music, reads your screen, sends WhatsApp messages, tells you when Claude/ChatGPT finish your prompts, searches the web, sets reminders, guards your laptop, shows a life dashboard, and remembers things about you. It also has its own phone app (see and control the laptop, talk to Mind, files, notifications).
 
 Made by VVP. **Everything is free.**
 
@@ -15,6 +15,13 @@ You need: a Windows 10/11 laptop with a mic, and a Google account.
 5. Pin it: Start menu, type **MIND**, right-click it, **Pin to taskbar**.
 
 Then just say **"Hey Mind"**, or "Mind, what can you do?"
+
+### On Linux (new, still growing)
+1. Download the ZIP the same way and unzip it.
+2. Open a terminal in the folder and run: `bash install.sh`
+3. The same setup screen opens. To turn it off: `backend/stop_mind.sh`. To turn it on: **M.I.N.D** in your apps menu.
+
+Works on Linux today (early version): typing to Mind and its answers, the HUD, reminders, notes, weather, news, web search, mail. Talking to it needs Chrome or Chromium. Still Windows-only for now: the floating reactor, controlling windows and apps, WhatsApp, reading the screen, the phone app's setup.
 
 **Phone app (optional):** say **"Mind, set up my phone"** and scan the QR code with your phone's camera. Nothing to install on the phone.
 

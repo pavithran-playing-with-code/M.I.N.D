@@ -5,6 +5,7 @@
 # Chrome accepts these settings: microphone allowed without a popup, sound allowed without a click,
 # and never slowed down while minimized. Chrome's echo removal then keeps it from hearing itself.
 import os
+import everywhere
 import time
 import subprocess
 import threading
@@ -23,7 +24,7 @@ def processes():
     found = []
     for p in psutil.process_iter(["name", "cmdline"]):
         try:
-            if (p.info["name"] or "").lower() == "chrome.exe" and FOLDER in " ".join(p.info["cmdline"] or []):
+            if (p.info["name"] or "").lower().startswith(everywhere.CHROME_NAMES) and FOLDER in " ".join(p.info["cmdline"] or []):
                 found.append(p)
         except psutil.Error:
             pass
@@ -58,6 +59,8 @@ def tidy():
             except OSError:
                 pass
 
+no_chrome = {"said": False}  # (said once, not every 5 seconds)
+
 def open_window():
     # Starts the hidden live window (if it isn't running already) and minimizes it
     if processes():
@@ -65,8 +68,15 @@ def open_window():
     tidy()
     chrome = hud.chrome_path()
     if not chrome:
-        print("No Chrome: M.I.N.D Live needs Chrome")
+        if not no_chrome["said"]:
+            print("No Chrome: M.I.N.D Live (the main brain's voice) needs Chrome or Chromium. Using the backup brain.")
+        no_chrome["said"] = True
         return
+    no_chrome["said"] = False
+    extra = []
+    if not everywhere.WINDOWS:
+        # Linux / Mac: no window at all (Chrome's own "headless" way), so there's nothing to hide
+        extra = ["--headless=new"] + (["--no-sandbox"] if os.geteuid() == 0 else [])
     # (the page file's time in the address: a changed page is always loaded fresh, never an old saved copy)
     page_time = int(os.path.getmtime(os.path.join(BASE_DIR, "live.html")))
     subprocess.Popen([chrome, f"--user-data-dir={FOLDER}", f"--app={URL}&v={page_time}", "--no-first-run", "--test-type",
@@ -82,7 +92,9 @@ def open_window():
                       "--disable-background-networking", "--disable-default-apps", "--no-pings",
                       "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication,"
                       "OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel",
-                      "--renderer-process-limit=1", "--js-flags=--max-old-space-size=64"])
+                      "--renderer-process-limit=1", "--js-flags=--max-old-space-size=64"] + extra,
+                     # (Linux: headless Chrome prints pages of harmless notes; they'd fill Mind's log)
+                     stderr=None if everywhere.WINDOWS else subprocess.DEVNULL)
     def tuck_away():
         for _ in range(40):  # wait up to 10 s for the window, then hide it
             time.sleep(0.25)
@@ -149,7 +161,8 @@ def keep_open():
             # morning on the backup brain. Now an error is logged and the next check still runs.)
             try:
                 if not processes():
-                    print("(M.I.N.D Live's window wasn't running, opening it again)")
+                    if not no_chrome["said"]:
+                        print("(M.I.N.D Live's window wasn't running, opening it again)")
                     open_window()
                 elif not all(parked(h) for h in windows()):
                     hide()  # it showed up on screen (or the taskbar) somehow: park it again

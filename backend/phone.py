@@ -5,6 +5,7 @@
 # It can be public (Tailscale Funnel: no VPN on the phone), so three locks: pairing is closed unless you open it
 # on the laptop (10 minutes; 5 wrong codes close it), the phone keeps a long secret key, and each time the app
 # opens, your fingerprint (a passkey, checked here) gives it a 12-hour pass. The key alone isn't enough.
+import everywhere
 import asyncio
 import ctypes
 import hashlib
@@ -1991,10 +1992,10 @@ def open_door():
     # The phone door (phone_door.py) keeps running after M.I.N.D is turned off, so the phone app can turn it
     # back on. Started through a short-lived helper, so stopping M.I.N.D's process tree doesn't stop the door.
     import subprocess
-    pythonw = os.path.join(BASE_DIR, "venv", "Scripts", "pythonw.exe")
+    pythonw = everywhere.PYTHONW
     launcher = ("import subprocess, sys; subprocess.Popen([sys.executable, 'phone_door.py'], "
-                "creationflags=0x08000000 | 0x00000008)")
+                f"creationflags={everywhere.ALONE}, start_new_session={not everywhere.WINDOWS})")
     try:
-        subprocess.Popen([pythonw, "-c", launcher], cwd=BASE_DIR, creationflags=0x08000000)
+        subprocess.Popen([pythonw, "-c", launcher], cwd=BASE_DIR, creationflags=subprocess.CREATE_NO_WINDOW)
     except OSError as e:
         print("Couldn't start the phone door:", e)

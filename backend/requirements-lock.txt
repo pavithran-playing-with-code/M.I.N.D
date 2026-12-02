@@ -18,7 +18,7 @@ charset-normalizer==3.5.2
 click==8.5.0
 colorama==0.4.6
 coloredlogs==15.0.1
-comtypes==1.4.17
+comtypes==1.4.17; sys_platform == "win32"
 cryptography==50.0.2
 ctranslate2==4.8.3
 distro==1.9.0
@@ -68,12 +68,12 @@ pyee==13.0.1
 pyflakes==4.0.3
 pylibsrtp==1.0.0
 pyOpenSSL==26.4.0
-pypiwin32==223
+pypiwin32==223; sys_platform == "win32"
 pyreadline3==3.5.6
 python-dotenv==1.2.4
 pyttsx3==2.99
 pywebpush==2.5.0
-pywin32==312
+pywin32==312; sys_platform == "win32"
 PyYAML==6.0.3
 requests==2.34.2
 segno==1.6.6
@@ -96,14 +96,14 @@ vosk==0.3.45
 vulture==2.16
 webauthn==3.0.1
 websockets==16.1.1
-winrt-runtime==3.2.1
-winrt-Windows.ApplicationModel==3.2.1
-winrt-Windows.Foundation==3.2.1
-winrt-Windows.Foundation.Collections==3.2.1
-winrt-Windows.Globalization==3.2.1
-winrt-Windows.Graphics.Imaging==3.2.1
-winrt-Windows.Media.Ocr==3.2.1
-winrt-Windows.Storage.Streams==3.2.1
-winrt-Windows.UI.Notifications==3.2.1
-winrt-Windows.UI.Notifications.Management==3.2.1
+winrt-runtime==3.2.1; sys_platform == "win32"
+winrt-Windows.ApplicationModel==3.2.1; sys_platform == "win32"
+winrt-Windows.Foundation==3.2.1; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==3.2.1; sys_platform == "win32"
+winrt-Windows.Globalization==3.2.1; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging==3.2.1; sys_platform == "win32"
+winrt-Windows.Media.Ocr==3.2.1; sys_platform == "win32"
+winrt-Windows.Storage.Streams==3.2.1; sys_platform == "win32"
+winrt-Windows.UI.Notifications==3.2.1; sys_platform == "win32"
+winrt-Windows.UI.Notifications.Management==3.2.1; sys_platform == "win32"
 yarl==1.25.1

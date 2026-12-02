@@ -1,6 +1,7 @@
 # The laptop map ("Mind, show my laptop map"): what's using the RAM (the table you work on), the CPU (the
 # heat) and the storage (the cupboard), live, for the HUD to draw. M.I.N.D's own parts are marked.
 import os
+import everywhere
 import shutil
 import threading
 import time
@@ -101,7 +102,7 @@ def measure_folders():
     folders.update(parts=parts, at=time.time(), busy=False)
 
 def disk():
-    total, used, free = shutil.disk_usage(os.path.splitdrive(BASE_DIR)[0] + "\\")
+    total, used, free = shutil.disk_usage(os.path.splitdrive(BASE_DIR)[0] + os.sep)
     if not folders["busy"] and time.time() - folders["at"] > 3600:
         folders["busy"] = True
         threading.Thread(target=measure_folders, daemon=True).start()

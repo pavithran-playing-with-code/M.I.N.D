@@ -3,6 +3,7 @@
 # "M.I.N.D is off" with a "Turn M.I.N.D on" button. Only a paired phone (its key) can turn it on.
 # While M.I.N.D is ON it stays out of the way (M.I.N.D's own phone server has the port).
 # Plain Python only (no web framework), so it costs ~15 MB of RAM and almost no CPU.
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import ctypes
 import hashlib
 import hmac
@@ -49,7 +50,7 @@ def paired(key):
 
 def start_mind():
     door["started_at"] = time.time()
-    pythonw = os.path.join(HERE, "venv", "Scripts", "pythonw.exe")
+    pythonw = everywhere.PYTHONW
     subprocess.Popen([pythonw, "main.py"], cwd=HERE, creationflags=0x08000000 | 0x00000008)  # (no window, on its own)
     # (the door keeps saying "starting" until M.I.N.D is up; then the loop below hands the port over)
 

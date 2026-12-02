@@ -1,6 +1,7 @@
 # Mind knows itself: "who made you?", "how do I restart you?", "how do I reinstall you?".
 # The answers come from about_mind.md (plain-English manual, one "## " part per topic) plus live facts
 # (how long it's been running, version, brain, voice lock...). Also "Mind, restart yourself".
+import everywhere
 import os
 import re
 import subprocess
@@ -143,7 +144,7 @@ def restart_mind():
     return "Restarting in a few seconds (back in about 30 seconds). Say ONE short line like 'Restarting, back in a few seconds.'"
 
 def restart_now(why):
-    pythonw = os.path.join(BASE_DIR, "venv", "Scripts", "pythonw.exe")
+    pythonw = everywhere.PYTHONW
     pid = os.getpid()
     # A tiny separate program waits until this M.I.N.D has fully closed, then starts a new one
     helper = ("import time, subprocess, psutil, os\n"
@@ -152,7 +153,8 @@ def restart_now(why):
               f"pidfile = os.path.join(r'{BASE_DIR}', 'mind.pid')\n"
               "while os.path.exists(pidfile) and time.time() < end: time.sleep(0.3)\n"
               "time.sleep(1.5)\n"
-              f"subprocess.Popen([r'{pythonw}', 'main.py'], cwd=r'{BASE_DIR}', creationflags=0x08000000 | 0x00000008)\n")
+              f"subprocess.Popen([r'{pythonw}', 'main.py'], cwd=r'{BASE_DIR}', creationflags={everywhere.ALONE}, "
+              f"start_new_session={not everywhere.WINDOWS})\n")
     subprocess.Popen([pythonw, "-c", helper], cwd=BASE_DIR, creationflags=0x08000000 | 0x00000008)
 
     def later():

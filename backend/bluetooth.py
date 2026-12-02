@@ -2,6 +2,7 @@
 # Windows already knows it for most of them (it's the number in Settings > Bluetooth & devices); this asks
 # Windows' device list for that same number. No extra packages, nothing is sent anywhere.
 # (The PowerShell way, Get-PnpDeviceProperty, took 95 seconds for the same answer: this takes well under a second.)
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import ctypes
 import re
 from ctypes import wintypes

@@ -4,6 +4,7 @@
 import random
 import re
 import time
+import everywhere
 import ctypes
 import json
 import socket
@@ -348,7 +349,7 @@ def check_cpu():
 
 # ---------- Low disk space ----------
 def check_disk():
-    free = psutil.disk_usage("C:\\").free / 2**30
+    free = psutil.disk_usage(everywhere.DISK).free / 2**30
     if free < 10:
         say("disk", f"Only {free:.0f} GB left on your C drive. Emptying the Recycle Bin or old Downloads would help.",
             f"C drive-ல {free:.0f} GB தான் இருக்கு, Recycle Bin-ஐ காலி பண்ணுங்க.", 24)

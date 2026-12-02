@@ -5,6 +5,7 @@
 # How touches are seen: Windows' low-level keyboard/mouse hooks. Input that programs make (M.I.N.D's own typing,
 # the phone app's taps and remote) is marked "injected" by Windows and never counts, only real hands do.
 # The photo is taken by a SEPARATE little program (python guard.py snap <file>), never inside M.I.N.D.
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import ctypes
 import os
 import subprocess
@@ -141,7 +142,7 @@ def wait_for_owner():
 def snap_photo():
     # The separate helper takes the photo (max 8 s); bytes of a JPEG, or None
     out = os.path.join(os.environ.get("TEMP", HERE), f"mind_guard_{int(time.time())}.jpg")
-    python = os.path.join(HERE, "venv", "Scripts", "python.exe")
+    python = everywhere.PYTHON
     try:
         subprocess.run([python if os.path.exists(python) else sys.executable, os.path.abspath(__file__), "snap", out],
                        timeout=8, creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True)

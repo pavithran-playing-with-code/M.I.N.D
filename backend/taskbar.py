@@ -1,5 +1,6 @@
 # Taskbar: shows whether M.I.N.D is on or off on its pinned taskbar button
 # (glowing cyan orb = on, grey orb = off). Run "python taskbar.py on|off" to set it by hand.
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import os
 import sys
 import glob

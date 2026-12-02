@@ -4,6 +4,7 @@
 # Windows starts this once per click, so two copies close together = a double click: the first copy takes
 # click.lock, waits a moment, and if a second copy left click.double meanwhile, it's a double click.
 # Only Python's own library here, so it starts fast.
+import everywhere  # FIRST: on Linux / Mac it stands in for the Windows-only helpers (does nothing on Windows)
 import os
 import sys
 import time
@@ -46,7 +47,7 @@ def ask_mind(path):
         return False  # (still starting up: ignore the click)
 
 def start_mind():
-    python = os.path.join(HERE, "venv", "Scripts", "pythonw.exe")
+    python = everywhere.PYTHONW
     subprocess.Popen([python, os.path.join(HERE, "main.py")], cwd=HERE, creationflags=subprocess.CREATE_NO_WINDOW)
 
 def first_click():

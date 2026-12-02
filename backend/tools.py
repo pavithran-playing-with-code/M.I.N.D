@@ -3,6 +3,7 @@
 # in TOOLS (bottom of this file) and decides by itself which tool to use.
 # To teach M.I.N.D a new skill: write a function, then add it to TOOLS, FUNCTIONS and a TOOL_GROUPS entry.
 import os
+import everywhere
 import re
 import json
 import inspect
@@ -506,7 +507,44 @@ def media_control(action, seconds=0):
 # ---------- Apps (any app in your Start menu, found automatically) ----------
 installed = {}  # app name -> Windows app id
 
+APP_FOLDERS = ("/usr/share/applications", "/usr/local/share/applications", "~/.local/share/applications",
+               "/var/lib/snapd/desktop/applications", "/var/lib/flatpak/exports/share/applications",
+               "~/.local/share/flatpak/exports/share/applications")
+
+def load_linux_apps():
+    # Linux keeps one small ".desktop" file per app in the apps menu: its name and how to start it
+    for folder in APP_FOLDERS:
+        folder = os.path.expanduser(folder)
+        if not os.path.isdir(folder):
+            continue
+        for file in os.listdir(folder):
+            if not file.endswith(".desktop"):
+                continue
+            try:
+                text = open(os.path.join(folder, file), encoding="utf-8", errors="ignore").read()
+            except OSError:
+                continue
+            main_part = text.split("[Desktop Entry]", 1)[-1].split("\n[", 1)[0]  # (not its extra "actions")
+            name = re.search(r"^Name=(.+)$", main_part, re.M)
+            start = re.search(r"^Exec=(.+)$", main_part, re.M)
+            if name and start and not re.search(r"^(NoDisplay|Hidden)=true", main_part, re.M):
+                installed.setdefault(name.group(1).strip(), os.path.join(folder, file))
+
+def start_linux_app(desktop_file):
+    import shlex
+    import shutil
+    if shutil.which("gio"):
+        subprocess.Popen(["gio", "launch", desktop_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return
+    text = open(desktop_file, encoding="utf-8", errors="ignore").read()
+    start = re.search(r"^Exec=(.+)$", text, re.M).group(1)
+    words = [w for w in shlex.split(start) if not w.startswith("%")]  # (%U, %f...: "the file to open", none here)
+    subprocess.Popen(words, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
 def load_apps():
+    if not everywhere.WINDOWS:
+        return load_linux_apps()
     # Ask Windows for every app in the Start menu (takes about a second)
     command = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
                "Get-StartApps | ConvertTo-Json -Compress")
@@ -547,7 +585,13 @@ def open_app(name):
         if similar:
             return f"No app called {name}. Similar installed apps: {', '.join(keys[s] for s in similar)}."
         return f"No app called {name} is installed. Maybe open a website instead."
-    # Only apps from your Start menu can be opened, nothing else
+    # Only apps from your Start menu (Linux: your apps menu) can be opened, nothing else
+    if not everywhere.WINDOWS:
+        try:
+            start_linux_app(installed[app])
+        except Exception as problem:
+            return f"Couldn't open {app}: {str(problem)[:80]}"
+        return f"Opened {app}"
     subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + installed[app]])
     threading.Thread(target=pc.check_app, args=(app, app_trouble), daemon=True).start()  # is it OK?
     return f"Opened {app}"

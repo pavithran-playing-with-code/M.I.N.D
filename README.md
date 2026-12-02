@@ -21,7 +21,7 @@ Then just say **"Hey Mind"**, or "Mind, what can you do?"
 2. Open a terminal in the folder and run: `bash install.sh`
 3. The same setup screen opens. To turn it off: `backend/stop_mind.sh`. To turn it on: **M.I.N.D** in your apps menu.
 
-Works on Linux today (early version): typing to Mind and its answers, the HUD, reminders, notes, weather, news, web search, mail. Talking to it needs Chrome or Chromium. Still Windows-only for now: the floating reactor, controlling windows and apps, WhatsApp, reading the screen, the phone app's setup.
+Works on Linux today (early version): typing to Mind and its answers, the HUD, opening apps, reminders, notes, weather, news, web search, mail. Talking to it needs Chrome or Chromium. Still Windows-only for now: the floating reactor, controlling windows and apps, WhatsApp, reading the screen, the phone app's setup.
 
 **Phone app (optional):** say **"Mind, set up my phone"** and scan the QR code with your phone's camera. Nothing to install on the phone.
 

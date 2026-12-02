@@ -4,6 +4,8 @@
 # or click the orb in the HUD. You can also just talk over it (barge-in).
 import io
 import os
+import everywhere
+import player
 import re
 import time
 import queue
@@ -52,6 +54,8 @@ speech_end = 0  # milliseconds where the words in the current file end
 def play_file(path, end_seconds):
     global speech_end
     speech_end = end_seconds * 1000
+    if not everywhere.WINDOWS:
+        return player.play(path, speech_end)  # (Linux / Mac: Mind's own small player)
     mci("close mind", None, 0, 0)
     mci(f'open "{path}" type mpegvideo alias mind', None, 0, 0)
     mci("set mind time format milliseconds", None, 0, 0)
@@ -64,12 +68,16 @@ def mci_status(what):
 
 def file_playing():
     # Edge adds about a second of silence at the end; treat that as finished
+    if not everywhere.WINDOWS:
+        return player.playing()
     position = mci_status("position")
     if position.isdigit() and int(position) >= speech_end:
         return False
     return mci_status("mode") == "playing"
 
 def stop_file():
+    if not everywhere.WINDOWS:
+        return player.stop()
     mci("stop mind", None, 0, 0)
     mci("close mind", None, 0, 0)
 
@@ -290,13 +298,17 @@ def is_echo(heard, sentence):
 
 # ---------- Speaking ----------
 def pause(playing):
-    if playing == "file":
+    if playing == "file" and not everywhere.WINDOWS:
+        player.pause()
+    elif playing == "file":
         mci("pause mind", None, 0, 0)
     else:
         windows_voice.Pause()
 
 def resume(playing):
-    if playing == "file":
+    if playing == "file" and not everywhere.WINDOWS:
+        player.resume()
+    elif playing == "file":
         mci("resume mind", None, 0, 0)
     else:
         windows_voice.Resume()

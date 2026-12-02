@@ -32,12 +32,25 @@ for b in google-chrome google-chrome-stable chromium chromium-browser brave-brow
     have "$b" && BROWSER="$b" && break
 done
 if have apt-get; then
-    PACKS="gcc libc6-dev portaudio19-dev pulseaudio-utils xdg-utils curl ca-certificates"
-    [ -z "$BROWSER" ] && PACKS="$PACKS chromium"
+    PACKS="gcc libc6-dev portaudio19-dev pulseaudio-utils xdg-utils curl ca-certificates libglib2.0-bin"
     $SUDO apt-get update -y >> "$LOG" 2>&1
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $PACKS >> "$LOG" 2>&1 \
-        || { [ -z "$BROWSER" ] && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ${PACKS% chromium} chromium-browser >> "$LOG" 2>&1; } \
         || warn "Some system parts didn't install (see install_log.txt)"
+    # The browser: Google Chrome itself. (Ubuntu's own Chromium is a boxed "snap" that can block the
+    # microphone and M.I.N.D's folders, so M.I.N.D's voice page may not work in it.)
+    if ! have google-chrome && ! have google-chrome-stable && [ "$TEST" = "0" ]; then
+        if [ "$(dpkg --print-architecture 2>/dev/null)" = "amd64" ]; then
+            echo "   Getting Google Chrome..."
+            curl -Ls -o /tmp/mind-chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb >> "$LOG" 2>&1 \
+                && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/mind-chrome.deb >> "$LOG" 2>&1 \
+                || warn "Google Chrome didn't install: install Chrome yourself for M.I.N.D's voice"
+            rm -f /tmp/mind-chrome.deb
+        elif [ -z "$BROWSER" ]; then
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y chromium >> "$LOG" 2>&1 \
+                || $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y chromium-browser >> "$LOG" 2>&1 \
+                || warn "No browser installed: install Chrome or Chromium for M.I.N.D's voice"
+        fi
+    fi
 elif have dnf; then
     PACKS="gcc portaudio-devel pulseaudio-utils xdg-utils curl"
     [ -z "$BROWSER" ] && PACKS="$PACKS chromium"

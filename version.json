@@ -1,5 +1,5 @@
 {
-  "version": 42,
+  "version": 43,
   "date": "2026-12-02",
-  "notes": "Mind now also runs on Linux (early version): bash install.sh. First-time setup no longer makes Mind's listening loop spin. Mind keeps working by typing when there's no microphone."
+  "notes": "Linux: Mind's voice lines play, apps open from the apps menu, and the installer gets Google Chrome on Ubuntu."
 }

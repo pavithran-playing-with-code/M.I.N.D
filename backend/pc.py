@@ -432,6 +432,14 @@ def project_names(limit=25):
             names.append(name)
     return names[:limit]
 
+def other_matches(matches, name):
+    # Mentioned only when the pick could be wrong. A project named exactly what they said IS the one: listing
+    # its parent folder beside it made Mind ask "which one?" after the right project was already opening.
+    want = squash(FOLDER_FILLER.sub(" ", name).strip() or name)
+    if len(matches) < 2 or folder_rank(matches[0], want) == 0:
+        return ""
+    return f" Other matches: {', '.join(matches[1:3])}."
+
 def open_folder(name, open_with="vscode"):
     matches = find_folder(name)
     if not matches:
@@ -484,9 +492,9 @@ def open_folder(name, open_with="vscode"):
             import state
             state.alerts.append(f"Heads up: {os.path.basename(folder)} didn't open in VS Code, no window showed up.")
         threading.Thread(target=finish, daemon=True).start()
-        others = f" Other matches: {', '.join(matches[1:3])}." if len(matches) > 1 else ""
+        others = other_matches(matches, name)
         return f"Opening {folder} in VS Code (its window is coming up).{others}"
-    others = f" Other matches: {', '.join(matches[1:3])}." if len(matches) > 1 else ""
+    others = other_matches(matches, name)
     return f"Opened {folder} in {'File Explorer' if open_with == 'explorer' else 'VS Code'}.{others}"
 
 # ---------- WhatsApp ----------

@@ -143,6 +143,9 @@ RULES = """Rules:
   suggested reply): first look(question="Quote word for word ...", window=<the app they named, if it isn't in front>),
   then act with EXACTLY the quoted text (a website chat = type_into). Several = ask which. Nothing found = say so,
   never make one up.
+- "Copy the response / answer from <project A> and paste it in <project B>'s Claude (Code / chat)" =
+  ONE call: send_to_claude_code(project=B, from_project=A). Both are Claude Code chats inside VS Code windows,
+  NOT browser tabs: never tab_action / copy / read_screen for this.
 - "Copy what I have to paste and put it in myshop's Claude Code" = send_to_claude_code(project, from_chat=true):
   it finds the "paste this to Claude Code" part on screen itself. It is never sent: tell them to check and press Enter.
 - "How do I use you?", "help", "what can you do (with X)?", "what do the clicks do?" = ALWAYS what_can_you_do first

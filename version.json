@@ -1,5 +1,5 @@
 {
-  "version": 45,
-  "date": "2026-12-02",
-  "notes": "New: the Mind Tour. A step-by-step walk through Mind that points at each thing. It opens on your first start, or say 'Mind, give me a tour'."
+  "version": 46,
+  "date": "2026-12-12",
+  "notes": "Fixes: the morning line says the real day, Claude Code alerts name the folder you opened, and Mind can copy one Claude Code chat's answer into another."
 }

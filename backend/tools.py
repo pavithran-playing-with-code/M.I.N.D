@@ -1315,8 +1315,9 @@ TOOLS = [
          [], about=text("")),
     tool("mind_extension", "Their M.I.N.D Chrome extension: status, reload, or open its page.", ["action"], action=text("", ["status", "reload", "open"]), profile=text("")),
     tool("send_to_claude_code", "Text into a project's Claude Code box (replaces it). send: on tell/send/reply. "
-         "from_chat: the 'paste this' part on screen. suggestion: its grey suggested prompt.",
-         [], project=text(""), text=text(""), from_chat=BOOL, send=BOOL, suggestion=BOOL),
+         "from_chat: the 'paste this' part on screen. suggestion: its grey suggested prompt. from_project: copy "
+         "that OTHER project's last Claude Code answer into this one.",
+         [], project=text(""), text=text(""), from_chat=BOOL, send=BOOL, suggestion=BOOL, from_project=text("")),
     tool("follow_chat", "Do the steps the AI chat on screen gives (file, zip, Claude Code prompt). go=false: plan; go=true after 'go'.", [], go=BOOL, project=text("")),
     tool("answer_questions", "Ask their Claude chat to answer Claude Code's waiting questions. go: as in follow_chat.", [],
          project=text(""), chat=text(""), go=BOOL),

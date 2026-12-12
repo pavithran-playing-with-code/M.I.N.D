@@ -54,6 +54,31 @@ def first_words(text, words=30):
         return start[:ends[-1]]
     return start + "..."
 
+opened = {}  # session file -> the folder that session was opened in
+
+def opened_in(path):
+    # The folder the Claude Code session was OPENED in = the VS Code window you see. (Its commands move around:
+    # a session opened in "Workspace" ran `cd apps/myshop`, and Mind announced "Claude Code in myshop".)
+    if path not in opened:
+        found = ""
+        try:
+            with open(path, "rb") as f:
+                for line in f.read(400_000).decode("utf-8", "ignore").splitlines():
+                    if '"cwd"' not in line:
+                        continue
+                    try:
+                        found = json.loads(line).get("cwd", "")
+                    except Exception:
+                        continue
+                    if found:
+                        break
+        except OSError:
+            pass
+        if not found:
+            return ""  # (not written yet: looked at again next time)
+        opened[path] = found
+    return opened[path]
+
 def read_session(path):
     # {"title", "project", "status": running/done/stopped/error, "prompt", "reply", "since"}
     size = os.path.getsize(path)
@@ -75,7 +100,8 @@ def read_session(path):
             info["prompt"] = entry.get("lastPrompt", "")
         if entry.get("isSidechain") or kind not in ("user", "assistant"):
             continue
-        info["project"] = project_name(entry.get("cwd", "")) or info["project"]
+        info["project"] = project_name(opened_in(path) or entry.get("cwd", "")) or info["project"]
+        info["inside"] = project_name(entry.get("cwd", "")) or info.get("inside", "")  # (where it's working now)
         message = entry.get("message", {})
         content = message.get("content", [])
         if kind == "user":
@@ -515,6 +541,8 @@ def session_for(project):
     names = {s["project"].lower(): s["project"] for s in sessions}
     close = difflib.get_close_matches(project.lower().replace(" ", ""), names, n=1, cutoff=0.6)
     wanted = close[0] if close else next((n for n in names if project.lower() in n), "")
+    if not wanted:  # named by the folder it's working in right now ("Claude Code in myshop", opened in Workspace)
+        wanted = next((s["project"].lower() for s in sessions if s.get("inside", "").lower() == project.lower()), "")
     for s in sessions:
         if s["project"].lower() == wanted:
             return os.path.basename(s["key"]).removesuffix(".jsonl"), s.get("title", ""), s["project"]
@@ -689,10 +717,31 @@ def send_suggestion(project, send):
     pc.set_clipboard(text)
     return put_in_box(window, title, name, text, wants_sent(send))
 
-def to_claude_code(project="", text="", from_chat=False, send=False, suggestion=False):
+def last_reply_of(project):
+    # (the whole last answer of that project's Claude Code, its real name), read from its session file
+    found = session_for(project)
+    if not found:
+        return "", project
+    session, _, name = found
+    for s in claude_code_sessions():
+        if os.path.basename(s["key"]).removesuffix(".jsonl") == session:
+            return (s.get("reply") or "").strip(), name
+    return "", name
+
+def to_claude_code(project="", text="", from_chat=False, send=False, suggestion=False, from_project=""):
     # The send_to_claude_code tool. send: press Enter too ("tell Claude Code to go"), only if their words asked
     import pc
     from urllib.parse import quote
+    if str(from_project).strip():
+        # "Copy the answer from myshop and paste it in gameroom's Claude": the other project's last
+        # Claude Code answer, word for word from its session file (nothing is read off the screen)
+        text, source = last_reply_of(str(from_project))
+        if not text:
+            return (f"No Claude Code answer found for '{from_project}' (only sessions of the last {RECENT_HOURS} "
+                    "hours count). Nothing was pasted. Ask which project they meant.")
+        if session_for(project) and session_for(project)[2].lower() == source.lower():
+            return f"That's the same Claude Code chat ({source}): nothing was pasted. Ask which two they meant."
+        from_chat = False
     if suggestion in (True, "true", "yes") and not text.strip():
         return send_suggestion(project, send)
     if from_chat or not text.strip():

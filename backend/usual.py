@@ -191,7 +191,7 @@ def yesterday():
     apps = [k for k, m in sorted(used.items(), key=lambda x: -x[1])
             if not k.startswith(("VS Code", "Chrome")) and k.lower() not in NOT_USUAL_APPS and m >= 2]
     day = datetime.date.fromisoformat(days[-1]).strftime("%A") if days else "yesterday"
-    return {"day": day, "apps": apps[:MOST_APPS], "projects": projects[:YESTERDAY_PROJECTS],
+    return {"day": day, "date": days[-1] if days else "", "apps": apps[:MOST_APPS], "projects": projects[:YESTERDAY_PROJECTS],
             "tabs": yesterdays_tabs(), "exact": True}
 
 # ---------- Opening them ----------

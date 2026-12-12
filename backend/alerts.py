@@ -39,6 +39,17 @@ def phone_title(key, line):
     level = re.search(r"(\d+) percent", line)
     return title + (f" {level.group(1)}%" if key.startswith("battery") and level else "")
 
+def when_word(date):
+    # How a friend says when you last worked: "yesterday", "on Friday" (2-6 days ago), else "last time".
+    # (It said "yesterday" on a Monday after a weekend with the laptop shut: the last day was Friday.)
+    import datetime
+    try:
+        day = datetime.date.fromisoformat(date)
+    except (TypeError, ValueError):
+        return "last time"
+    ago = (datetime.date.today() - day).days
+    return "yesterday" if ago == 1 else "on " + day.strftime("%A") if 2 <= ago <= 6 else "last time"
+
 def left_off():
     # Morning: "Last time you were on M.I.N.D and gameroom. Want me to open them?" (yes = open_usual yesterday)
     try:
@@ -59,8 +70,9 @@ def left_off():
         return random.choice([f" Looks like you're already back on {words(opened[:2])}, nice.",
                               f" I see {words(opened[:2])} is already up, straight to work then."])
     # (only what ISN'T open; it once offered yesterday's tabs that were all open already)
-    return random.choice([f" Yesterday you were last on {words(closed[:3])}.",
-                          f" You left off on {words(closed[:3])} yesterday."]) +         " (ASK: Want me to bring that back up?)"
+    when = when_word(found.get("date"))
+    return random.choice([f" {when[0].upper() + when[1:]} you were last on {words(closed[:3])}.",
+                          f" You left off on {words(closed[:3])} {when}."]) +         " (ASK: Want me to bring that back up?)"
 
 def say(key, english, tamil, cooldown_hours, urgent=False, phone=True, still=None):
     # Queue an alert, unless it was said recently or it's quiet hours (urgent ones still speak)

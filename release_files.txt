@@ -32,6 +32,7 @@ backend/guard.py
 backend/hud.py
 backend/icons.py
 backend/info.py
+backend/languages.py
 backend/laptop.py
 backend/laptop_linux.py
 backend/layouts.py
@@ -87,8 +88,8 @@ backend/workspace.py
 backend/writing.py
 desktop/main.cjs
 desktop/preload.cjs
-dist/assets/index-M86PG9bQ.css
-dist/assets/index-h0E7vde8.js
+dist/assets/index-BeQPD9kY.js
+dist/assets/index-BzDiUdts.css
 dist/favicon.png
 dist/index.html
 eslint.config.js

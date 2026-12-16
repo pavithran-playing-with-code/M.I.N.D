@@ -29,7 +29,9 @@ if WINDOWS:
 else:
     PYTHON = PYTHONW = next((p for p in (os.path.join(HERE, "venv", "bin", "python"),) if os.path.exists(p)), sys.executable)
 ALONE = 0x08000000 | 0x00000008 if WINDOWS else 0  # Windows' flags for "no window + detached"
-DISK = "C:\\" if WINDOWS else "/"  # the main disk (for "how much space is free")
+# The main disk, for "how much space is free". Windows almost always boots from C:, but not always:
+# SystemDrive is whatever this PC really booted from, so a friend on D: gets the right number.
+DISK = (os.environ.get("SystemDrive", "C:") + "\\") if WINDOWS else "/"
 # Chrome's names on Linux / Mac (Chromium, Brave and Edge are the same engine and take the same switches)
 BROWSERS = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "brave-browser",
             "microsoft-edge", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")

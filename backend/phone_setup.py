@@ -102,10 +102,11 @@ def make_qr():
     host = host_name()
     secret = secrets.token_urlsafe(18)
     settings.change("phone_pairing", True)  # (opens pairing for 10 minutes; closes after one phone)
-    phone.pairing.update(code=secret, until=time.time() + QR_MINUTES * 60, tries=0)
+    digits = f"{secrets.randbelow(1000000):06d}"  # (for the app itself, if it asks for a code)
+    phone.pairing.update(code=digits, qr=secret, until=time.time() + QR_MINUTES * 60, tries=0)
     address = f"https://{host}:{PORT}/phone"
     qr = segno.make(f"{address}#pair={secret}", error="m")
-    progress.update(address=address, qr=qr.svg_data_uri(scale=8, border=2, dark="#000000", light="#ffffff"),
+    progress.update(address=address, code=digits, qr=qr.svg_data_uri(scale=8, border=2, dark="#000000", light="#ffffff"),
                     until=time.time() + QR_MINUTES * 60)
     say("qr", "Scan this with your phone's camera. It opens M.I.N.D and pairs it.")
 
@@ -150,7 +151,7 @@ def start():
     # Starts the setup (or just a fresh QR) in the background and shows it on the HUD
     if not progress["busy"]:
         progress.update(busy=True, step="start", message="Getting your phone address ready...", link="",
-                        qr="", error="", address="")
+                        qr="", code="", error="", address="")
         threading.Thread(target=setup, daemon=True).start()
     return status()
 
@@ -158,9 +159,12 @@ def show_panel():
     import showcase
     showcase.put_on_hud({"kind": "phone_setup", "title": "Set up your phone"}, minutes=15, again=True)
 
-def paired():
-    if progress["qr"]:
-        progress.update(qr="", step="paired", message="✅ Your phone is paired! Tap \"Add to Home screen\" in Chrome's menu on it.")
+def paired(by_qr=False):
+    # by_qr: only the browser the QR opened in is paired; the 6 digits stay up for the app on the home screen
+    if by_qr:
+        progress.update(qr="", step="paired", message="✅ Paired. If the M.I.N.D app on your phone still asks for a code, type this one:")
+    elif progress.get("code"):
+        progress.update(qr="", code="", step="paired", message="✅ Your M.I.N.D app is paired!")
 
 def open_again():
     if progress["link"]:
@@ -170,6 +174,8 @@ def status():
     out = dict(progress)
     if out["qr"] and time.time() > out["until"]:
         out.update(qr="", step="expired", message="That QR code ran out. Make a new one.")
+    if out.get("code") and time.time() > out.get("until", 0):
+        out["code"] = ""
     out.pop("until", None)
     return out
 

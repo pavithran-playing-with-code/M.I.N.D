@@ -38,12 +38,22 @@ ALSO = {
 LITTLE = set("a an the i you your me my to of in on is are do does how what could would will it and or for with mind "
              "please bro tell about".split())
 
+def control_list():
+    # Every click and tap, from apps.CONTROLS - the SAME list the Mind Guide shows. The manual used to keep
+    # its own copy, and they drifted apart every time a tap changed (the core's taps changed four times).
+    import apps
+    lines = []
+    for _, name, rows in apps.CONTROLS:
+        lines.append(f"- {name}: " + "; ".join(f"{do} = {gets}" for do, gets in rows))
+    return "\n".join(lines)
+
 def parts():
     # [(heading, body)] from the manual (read fresh each time, so edits count without a restart)
     try:
         text = open(MANUAL, encoding="utf-8").read()
     except OSError:
         return []
+    text = text.replace("{controls}", control_list())   # one list, never a second hand-written copy
     found = []
     for chunk in re.split(r"^## ", text, flags=re.M)[1:]:
         heading, _, body = chunk.partition("\n")

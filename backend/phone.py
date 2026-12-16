@@ -48,7 +48,7 @@ app = FastAPI()
 user32 = ctypes.windll.user32
 
 # ---------- Pairing: a code on the laptop, a long secret key on the phone ----------
-pairing = {"code": "", "until": 0.0, "tries": 0}
+pairing = {"code": "", "qr": "", "until": 0.0, "tries": 0}  # code = 6 digits to type, qr = the secret in the QR code
 
 def load_devices():
     try:
@@ -107,12 +107,17 @@ def who(key):
     # Which paired phone this is (its saved id), from a pass or its own key
     return session_device(key) or hashed(key)
 
+def why_not(key):
+    # Why a live connection is refused. A pass that ran out is "Locked" (fingerprint again), NOT "Not paired":
+    # that wrong answer made the phone app delete its own pairing.
+    return "Locked" if allowed(key) or old_pass(key) else "Not paired"
+
 def check(key):
     # Every request: a fingerprint pass (or, with fingerprints switched off, the phone's own key)
     if may_use(key):
         stay_awake()
         return
-    if allowed(key) or old_pass(key):
+    if why_not(key) == "Locked":
         raise HTTPException(423, "Locked")  # a paired phone without a pass: the app asks for the fingerprint
     raise HTTPException(401, "Not paired")
 
@@ -134,7 +139,7 @@ def pairing_open():
 def close_pairing(why=""):
     import settings
     settings.change("phone_pairing", False)
-    pairing.update(code="", until=0.0)
+    pairing.update(code="", qr="", until=0.0)
     if why:
         print(f"(Phone pairing closed: {why})")
         state.add_message("mind", f"Phone pairing closed: {why}")
@@ -147,7 +152,7 @@ def pair_start():
     if not pairing_open():
         raise HTTPException(403, CLOSED)
     if time.time() > pairing["until"]:
-        pairing.update(code=f"{secrets.randbelow(1000000):06d}", until=time.time() + CODE_MINUTES * 60, tries=0)
+        pairing.update(code=f"{secrets.randbelow(1000000):06d}", qr="", until=time.time() + CODE_MINUTES * 60, tries=0)
         line = f"Phone pairing code: {pairing['code']} (type it on your phone; it works for {CODE_MINUTES} minutes)."
         print(line)
         state.add_message("mind", line)
@@ -160,15 +165,21 @@ def pair(given: Code):
     if time.time() > pairing["until"] or pairing["tries"] >= CODE_TRIES:
         raise HTTPException(403, "The code ran out. Ask for a new one.")
     pairing["tries"] += 1
-    if not pairing["code"] or not hmac.compare_digest(given.code.strip(), pairing["code"]):
+    typed = given.code.strip().encode()
+    by_qr = bool(pairing["qr"]) and hmac.compare_digest(typed, pairing["qr"].encode())
+    if not by_qr and not (pairing["code"] and hmac.compare_digest(typed, pairing["code"].encode())):
         pairing["wrong"] = [t for t in pairing.get("wrong", []) if t > time.time() - 3600] + [time.time()]
         if len(pairing["wrong"]) >= WRONG_LIMIT:
             pairing["wrong"] = []
             close_pairing(f"{WRONG_LIMIT} wrong codes.")
             raise HTTPException(403, CLOSED)
         raise HTTPException(403, f"Wrong code ({CODE_TRIES - pairing['tries']} tries left).")
-    pairing.update(code="", until=0.0)
-    close_pairing()  # one phone per opening
+    if by_qr:
+        # The camera may have opened its own little browser, while the M.I.N.D app on the home screen keeps its
+        # own storage and still isn't paired: the 6 digits on the HUD stay good (once) for the app itself
+        pairing["qr"] = ""
+    else:
+        close_pairing()  # one phone per opening
     key = secrets.token_urlsafe(32)
     devices = load_devices()
     devices[hashed(key)] = {"name": given.name[:40], "added": time.strftime("%Y-%m-%d %H:%M")}
@@ -176,7 +187,7 @@ def pair(given: Code):
     print(f"(Phone paired: {given.name[:40]})")
     state.add_message("mind", "Your phone is paired now.")
     import phone_setup
-    phone_setup.paired()  # (the QR on the HUD becomes "phone paired")
+    phone_setup.paired(by_qr)  # (the QR on the HUD becomes "phone paired")
     return {"key": key}
 
 # ---------- Fingerprint (a passkey): each time the app opens ----------
@@ -267,14 +278,24 @@ def forget_phone(device):
     write_json(SESSIONS, {k: v for k, v in read_json(SESSIONS).items() if v["device"] != device})
 
 # ---------- The page ----------
+page_opens = []  # (when the page was opened lately)
+
 @app.get("/phone")
 @app.get("/phone/")
-def page():
-    return FileResponse(PAGE, headers={"Cache-Control": "no-store"})
+def page(request: Request):
+    # A phone stuck reloading itself over and over: answer "too many" (the page still comes along). Its helper then
+    # keeps quiet, the reloading stops, and the app gets the moment of rest it needs to update itself.
+    status = 200
+    if request.headers.get("sec-fetch-mode") == "navigate":
+        now = time.time()
+        page_opens[:] = [t for t in page_opens if now - t < 25] + [now]
+        if len(page_opens) > 3:
+            status = 429
+    return FileResponse(PAGE, status_code=status, headers={"Cache-Control": "no-store"})
 
 SERVICE_WORKER = """
 // Keeps a copy of the phone page, so it still opens (and says the laptop can't be reached) when the laptop is off
-const COPY = 'mind-phone-2'  // (a new name wipes the old copy: it had the old icon)
+const COPY = 'mind-phone-3'  // (a new name wipes the old copies)
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(COPY).then((c) => c.addAll(['/phone']))) })
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k !== COPY).map((k) => caches.delete(k)))).then(() => self.clients.claim())))
 // A notification from the laptop (alerts, reminders, "Claude is done", things M.I.N.D sends you)
@@ -312,19 +333,22 @@ self.addEventListener('fetch', (e) => {
   // The copy on the phone answers at once (the app opens instantly); a fresh one is fetched in the background
   // for next time. With no copy yet, it waits for the laptop.
   // If the laptop has a NEWER page than the copy, the app is told, and it updates itself (no reinstall).
+  // The page has ONE copy, whatever comes after the ? in its address. (Two copies, /phone and /phone?shared=1, once
+  // got mixed up: the old one was always shown, always "out of date", and the app reloaded itself forever.)
+  const page = url.pathname === '/phone', name = page ? '/phone' : e.request
   const fresh = fetch(e.request).then(async (res) => {
     if (res.ok) {
       const copy = res.clone()
       const box = await caches.open(COPY)
-      const old = url.pathname === '/phone' ? await box.match(e.request, { ignoreSearch: true }) : null
+      const old = page ? await box.match(name) : null
       const changed = old && (await old.text()) !== (await res.clone().text())
-      await box.put(e.request, copy)
+      await box.put(name, copy)
       if (changed) for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ mindUpdated: true })
     }
     return res
   })
   e.waitUntil(fresh.catch(() => {}))
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fresh.catch(() => caches.match('/phone'))))
+  e.respondWith(caches.open(COPY).then((box) => box.match(name).then((hit) => hit || fresh.catch(() => box.match('/phone')))))
 })
 """
 
@@ -599,7 +623,7 @@ async def live(ws: WebSocket):
         hello = json.loads(await ws.receive_text())
         key = str(hello.get("key", ""))
         if not may_use(key):
-            await ws.send_text(json.dumps({"error": "Not paired" if not allowed(key) else "Locked"}))
+            await ws.send_text(json.dumps({"error": why_not(key)}))
             return await close_quietly(ws)
         view = {"handle": int(hello["handle"]), "width": max(240, min(int(hello.get("width", 900)), 1600)),
                 "sent": 0, "sent_at": 0.0, "busy_until": time.time() + 2}
@@ -821,7 +845,7 @@ async def remote_control(ws: WebSocket):
     try:
         hello = json.loads(await ws.receive_text())
         if not may_use(str(hello.get("key", ""))):
-            await ws.send_text(json.dumps({"error": "Not paired" if not allowed(str(hello.get("key", ""))) else "Locked"}))
+            await ws.send_text(json.dumps({"error": why_not(str(hello.get("key", "")))}))
             return await close_quietly(ws)
     except Exception:
         return await close_quietly(ws)
@@ -1013,7 +1037,7 @@ def phone_abilities(x_mind_key: str = Header("")):
     # "What can I say?": the same list as the HUD's "What I can do" panel (apps.ABILITIES)
     import apps
     check(x_mind_key)
-    return {"groups": [{"icon": i, "name": n, "say": [x for x in s if not x.startswith("(")]} for i, n, s in apps.ABILITIES]}
+    return {"groups": [{"icon": i, "name": n, "say": [apps.theirs(x) for x in s if not x.startswith("(")]} for i, n, s in apps.ABILITIES]}
 
 @app.get("/phone/api/settings")
 def phone_settings(x_mind_key: str = Header("")):
@@ -1159,6 +1183,7 @@ async def push_subscribe(request: Request, x_mind_key: str = Header("")):
         raise HTTPException(400, "Not a notification address.")
     subs = load_subs()
     new = subs.get(who(x_mind_key)) != sub
+    subs = {k: v for k, v in subs.items() if v.get("endpoint") != sub["endpoint"]}  # (paired again: not told twice)
     subs[who(x_mind_key)] = sub  # (one per paired phone)
     with open(PUSH_SUBS, "w", encoding="utf-8") as f:
         json.dump(subs, f)

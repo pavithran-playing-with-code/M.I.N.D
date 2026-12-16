@@ -19,12 +19,20 @@ URL = "http://localhost:8000/live?auto=1"
 FOLDER = os.path.join(BASE_DIR, "live_chrome")  # its own Chrome settings (git-ignored)
 TITLE = "M.I.N.D Live"
 
+def is_ours(cmdline):
+    # Is this M.I.N.D's own Live browser? Found by its settings folder in the command line.
+    # Windows paths don't care about case but Python's "in" does: M.I.N.D started from "c:\Users\..."
+    # could not find the Chrome it had itself started from "C:\Users\...", so it believed its own Live
+    # window was gone - and audio.py took its own voice for music and ducked it.
+    line = cmdline if isinstance(cmdline, str) else " ".join(cmdline or [])
+    return FOLDER.replace("/", "\\").lower() in line.replace("/", "\\").lower()
+
 def processes():
     # The Chrome processes of M.I.N.D's own live window (found by its settings folder)
     found = []
     for p in psutil.process_iter(["name", "cmdline"]):
         try:
-            if (p.info["name"] or "").lower().startswith(everywhere.CHROME_NAMES) and FOLDER in " ".join(p.info["cmdline"] or []):
+            if (p.info["name"] or "").lower().startswith(everywhere.CHROME_NAMES) and is_ours(p.info["cmdline"]):
                 found.append(p)
         except psutil.Error:
             pass

@@ -12,6 +12,7 @@ import time
 import struct
 import datetime
 import subprocess
+import threading
 from urllib.parse import urlparse
 from memory import profile, save_profile
 
@@ -263,13 +264,13 @@ def name_of(url):
     return urlparse(url).netloc.replace("www.", "") or url[:30]
 
 def open_all(found):
-    # Opens what isn't open yet. Returns what it did, in words.
+    # Decides what to open here (that part takes about a third of a second), then opens it in the
+    # background. The answer used to wait for VS Code, WhatsApp and Chrome to actually come up - 23
+    # seconds of silence before M.I.N.D said a word.
     import tools
     import pc
     from concurrent.futures import ThreadPoolExecutor
-    opened, already = [], []
-    # Apps and projects open side by side (one at a time took 34 s on 2026-11-27: each waits for its window)
-    jobs = []
+    jobs, already = [], []
     for app in found.get("apps", []):
         if pc.find_windows(app):
             already.append(app)
@@ -280,18 +281,35 @@ def open_all(found):
             already.append(project)
         else:
             jobs.append((f"{project} in VS Code", "open_folder", {"name": project}))
-    with ThreadPoolExecutor(max(1, len(jobs))) as pool:
-        results = list(pool.map(lambda job: tools.run_tool(job[1], job[2])[1], jobs))
-    opened += [name for (name, _, _), worked in zip(jobs, results) if worked]
     showing = open_addresses() if found.get("exact") else set()
+    tabs = []
     for tab in found.get("tabs", []):
         if page_open(tab["url"], showing) if found.get("exact") else is_open_already(tab["url"]):
             already.append(name_of(tab["url"]))
         else:
-            open_tab(tab["url"], tab.get("profile", ""))
-            opened.append(name_of(tab["url"]))
-    said = ("Opened: " + ", ".join(opened) + ". ") if opened else "Nothing new to open. "
-    return said + (("Already open: " + ", ".join(already) + ".") if already else "")
+            tabs.append(tab)
+    rest = ("Already open: " + ", ".join(already) + ".") if already else ""
+    coming = [name for name, _, _ in jobs] + [name_of(tab["url"]) for tab in tabs]
+    if not coming:
+        return "Nothing new to open. " + rest
+
+    def open_them():
+        # Apps and projects side by side (one at a time took 34 s on 2026-11-27: each waits for its window)
+        missed = []
+        try:
+            if jobs:
+                with ThreadPoolExecutor(max(1, len(jobs))) as pool:
+                    results = list(pool.map(lambda job: tools.run_tool(job[1], job[2])[1], jobs))
+                missed = [name for (name, _, _), worked in zip(jobs, results) if not worked]
+            for tab in tabs:
+                open_tab(tab["url"], tab.get("profile", ""))
+        except Exception as e:
+            missed.append(str(e)[:60])
+        if missed:  # he isn't waiting on the answer any more, so a failure has to find him
+            import state
+            state.alerts.append("Heads up: I couldn't open " + ", ".join(missed) + ".")
+    threading.Thread(target=open_them, daemon=True).start()
+    return "Opening now: " + ", ".join(coming) + ". " + rest
 
 # ---------- What's open now ("remember these as my usual") ----------
 def open_now():

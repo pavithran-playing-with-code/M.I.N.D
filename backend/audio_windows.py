@@ -67,7 +67,7 @@ def sessions():
             control = session.QueryInterface(IAudioSessionControl2)
             pid = control.GetProcessId()
             name = psutil.Process(pid).name().lower() if pid else ""
-            if name == "chrome.exe" and live_window.FOLDER in " ".join(psutil.Process(pid).cmdline()):
+            if name == "chrome.exe" and live_window.is_ours(psutil.Process(pid).cmdline()):
                 name = "mind-live"  # M.I.N.D Live's own voice (its hidden Chrome), not music
             key = control.GetSessionInstanceIdentifier()  # one app can have several sessions
         except Exception:
@@ -93,7 +93,7 @@ def mic_apps():
                 continue
             process = psutil.Process(pid)
             name = process.name().lower()
-            if name.startswith("python") or (name == "chrome.exe" and live_window.FOLDER in " ".join(process.cmdline())):
+            if name.startswith("python") or (name == "chrome.exe" and live_window.is_ours(process.cmdline())):
                 continue  # (M.I.N.D's own ears and its Live window)
             names.add(name)
         except Exception:

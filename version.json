@@ -1,5 +1,5 @@
 {
-  "version": 46,
-  "date": "2026-12-12",
-  "notes": "Fixes: the morning line says the real day, Claude Code alerts name the folder you opened, and Mind can copy one Claude Code chat's answer into another."
+  "version": 47,
+  "date": "2026-12-16",
+  "notes": "Hearing: Tamil and other languages are understood even when the free hearing limit is hit, and a mis-hearing that comes back in the wrong letters is now caught. The taskbar button can always turn Mind off. Going offline is silent straight away. Mind tells you when it heard you but not its name. Setup asks which languages you speak, so room talk is judged by yours. 'Open my usual' answers at once instead of waiting for every app."
 }

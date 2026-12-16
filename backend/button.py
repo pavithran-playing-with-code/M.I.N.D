@@ -18,7 +18,7 @@ DOUBLE = os.path.join(HERE, "click.double")
 WAIT = 0.6  # how long the first click waits for a second one
 
 def mind_running():
-    # mind.pid holds M.I.N.D's process number; is that a live pythonw?
+    # mind.pid holds M.I.N.D's process number; is that process still a live Python?
     try:
         pid = int(open(os.path.join(HERE, "mind.pid")).read().split()[0])
     except (OSError, ValueError, IndexError):
@@ -33,7 +33,12 @@ def mind_running():
         size = ctypes.c_ulong(400)
         k32.GetExitCodeProcess(handle, ctypes.byref(code))
         k32.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size))
-        return code.value == 259 and name.value.lower().endswith("pythonw.exe")  # 259 = still running
+        # Any Python counts, not just pythonw.exe. Started from a terminal (python main.py) M.I.N.D ran
+        # fine but the button could never turn it OFF: every click thought it was off and started a second
+        # copy ("M.I.N.D is already running"), which is what happened during a meeting on 2026-12-15.
+        started_as = name.value.lower()
+        a_python = started_as.endswith("python.exe") or started_as.endswith("pythonw.exe")
+        return code.value == 259 and a_python  # 259 = still running
     finally:
         k32.CloseHandle(handle)
 

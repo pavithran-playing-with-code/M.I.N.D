@@ -360,7 +360,7 @@
 <main>
   <section class="pair hidden" id="pair">
     <h1>M.I.N.D</h1>
-    <p>Pair this phone. On the laptop say <b>"Mind, let a new phone pair"</b>, then type the code it shows.</p>
+    <p>Pair this phone. On the laptop say <b>"Mind, let a new phone pair"</b>, then type the 6-digit code it shows.</p>
     <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
     <button id="pairButton">Pair</button>
     <p class="error" id="pairError"></p>
@@ -621,7 +621,8 @@ async function api(path, body, raw, using) {
     if (off) { showOff(true); throw new Error('M.I.N.D is off') }
   }
   if (res.status === 502 || res.status === 503 || res.status === 504) { online(false); throw new Error('Laptop not reachable') }
-  if (res.status === 401) { forgetPairing(); showPair(); throw new Error('Not paired') }
+  // Never delete the pairing here: ask for the fingerprint again; unlock() checks this phone's own key
+  if (res.status === 401) { lock(); throw new Error('Locked') }
   if (res.status === 423) { lock(); throw new Error('Locked') }
   if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg } catch (e) {} ; throw new Error(msg) }
   return res
@@ -779,7 +780,7 @@ async function checkMind() {
     if (mindIsOff) { showOff(false); say('M.I.N.D is on') }
     online(true); showMind(data.online); wearTheme(data.theme)
     $('locked').classList.toggle('hidden', !data.locked)
-  } catch (e) { if (e.message !== 'Not paired') online(false) }
+  } catch (e) { if (e.message !== 'Locked') online(false) }
 }
 $('power').onclick = async () => {
   try { showMind((await (await api('mic', { on: !mindOnline })).json()).online) } catch (e) { say(e.message) }
@@ -815,7 +816,9 @@ async function unlock() {
       if (!data.mind_off) { key = device; keepPass(key); return start(), checkMind() }
       bootDone(); return showOff(true, data.starting)  // (M.I.N.D is off: the door answers)
     }
-    if (plain.status === 401) { forgetPairing(); bootDone(); return showPair() }
+    // The laptop doesn't know this phone: show pairing, but KEEP the key (only "Forget this phone" deletes it),
+    // so if the laptop was wrong for a moment, the next open just works
+    if (plain.status === 401) { bootDone(); return showPair() }
     if (plain.status === 503 || plain.status === 502 || plain.status === 504) { online(false); return lock('Can\'t reach your laptop right now.') }
     const res = await api('passkey_start', {}, false, device)
     const { mode, options: o } = await res.json()
@@ -1159,8 +1162,7 @@ function stream() {
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') {
         const m = JSON.parse(e.data)
-        if (m.error === 'Not paired') { forgetPairing(); showPair() }
-        else if (m.error === 'Locked') lock()
+        if (m.error === 'Not paired' || m.error === 'Locked') lock()
         else if (m.error) say(m.error)
         if (m.minimized) say('Minimized on the laptop')
         if (m.gone) say('That window is gone')
@@ -2429,14 +2431,17 @@ function start() {
   show('windows')
   loadShared().catch(() => {})  // (something shared from another app: the Laptop tab asks what to do with it)
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/phone/sw.js', { scope: '/phone' }).catch(() => {})
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/phone/sw.js', { scope: '/phone' }).then((r) => r.update()).catch(() => {})
 // Updates itself: the saved copy opens at once, the laptop's newer version replaces it right away.
 // Busy (a window open, a file going up, typing)? Then a note asks first, so nothing you're doing is lost.
-const opened = Date.now()
-function busy() { return viewing || !!document.querySelector('.sending .track') || document.activeElement?.tagName === 'INPUT' }
+function busy() {
+  return viewing || !!document.querySelector('.sending .track') || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') || !!$('code').value
+}
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (!e.data?.mindUpdated) return
-  if (Date.now() - opened < 15000 || !busy()) return location.reload()
+  // Never while you're typing (the keyboard closed and the pairing code was wiped), and at most once a minute by itself
+  const last = Number(sessionStorage.getItem('mindReloaded') || 0)
+  if (!busy() && Date.now() - last > 60000) { sessionStorage.setItem('mindReloaded', Date.now()); return location.reload() }
   toast('New version of M.I.N.D: tap here to update', 'info', () => location.reload())
 })
 // Coming back to the app (it stays open in the background): check for a new version too

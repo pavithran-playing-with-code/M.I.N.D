@@ -48,7 +48,7 @@ def is_mind(pid):
             # (NOT "started by Mind's Python": Mind also starts the browser a song plays in.)
             if step == 0 and ("python" in line.split(" ")[0] or "--client-name=mind-voice" in line):
                 return True
-            if live_window.FOLDER in line:
+            if live_window.is_ours(line):
                 return True
             process = process.parent()
             if process is None or process.pid <= 1:

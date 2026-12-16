@@ -68,3 +68,18 @@ def call_me():
 def tamil_mode():
     # True when the user asked M.I.N.D to talk in Tamil ("language" in profile.json)
     return profile.get("language", "english") == "tamil"
+
+# Words that say nothing about WHICH song it is, so they are left out of the names below
+PLAIN_SONG_WORDS = {"song", "songs", "music", "mix", "tamil", "melody", "good", "upbeat", "some", "a", "the", "video"}
+
+def song_names():
+    # The names in the songs you played, newest first, without plain words
+    # ("good Tamil melody song" adds nothing; "Rathinamo" is the word Whisper needs).
+    # It lives here, not in ears.py, because it only reads profile.json: asking for it must never
+    # load the wake-word model (418 MB) or open the microphone.
+    names = []
+    for song in reversed(profile.get("songs", [])):
+        name = " ".join(w for w in song.split() if w.lower() not in PLAIN_SONG_WORDS)
+        if name and name.lower() not in (n.lower() for n in names):
+            names.append(name)
+    return names[:8]

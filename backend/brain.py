@@ -16,7 +16,7 @@ import state
 import limits
 
 # max_retries=0: if a model is busy, switch to the next one right away instead of waiting
-client = Groq(api_key=os.getenv("GROQ_API_KEY"), max_retries=0)
+client = Groq(api_key=os.getenv("GROQ_API_KEY", ""), max_retries=0)  # "" not None: a friend may skip the Groq key in setup, and Groq(None) refuses to be built
 
 PERSONALITY = """You are M.I.N.D, the user's AI buddy on their Windows laptop (like J.A.R.V.I.S., but chill).
 Everything you say is spoken aloud. Rules:

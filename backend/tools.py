@@ -869,9 +869,12 @@ def web_search(query):
             lines = result("page", 6)
             if lines:
                 parts.append(f"From the newest story ({urllib.parse.urlparse(newest).netloc}): {lines}")
+        # Wikipedia and the quick answer are extras - the news IS the answer - so they get a short
+        # wait. A slow one used to hold the whole search up to 8 s with nothing added at the end.
         for name, title in (("wiki", "Wikipedia"), ("quick", "Quick answer")):
-            if result(name):
-                parts.append(f"{title}: {result(name)}")
+            extra = result(name, 2)
+            if extra:
+                parts.append(f"{title}: {extra}")
     if len(parts) == 1:
         return "Couldn't find anything on that right now (no internet, or nothing matched). Say so."
     found = "\n".join(parts)
@@ -1038,7 +1041,7 @@ def due_reminders():
         save_reminders()
     return [r["text"] for r in due]
 
-# ---------- Notes (saved in notes.txt) ----------
+# ---------- Notes (notes.py, saved in my_notes.json) ----------
 def save_note(text):
     # (Kept for old routines: notes now live in notes.py, shown on the HUD Notes card)
     return notes.tool("add", text)
@@ -1272,7 +1275,7 @@ TOOLS = [
          on=BOOL, show=text(""), close_view=BOOL),
     tool("do_not_disturb", "They're on a call or busy ('I'm on a call', 'don't disturb me for an hour'): no listening or talking for this long. off=true ends it early.", [], minutes=number(""), off=BOOL),
     tool("hud_widget", "HUD widgets: add_clock (city, hours 12/24), remove_clock, hide/show/minimize (weather, internet, laptop, limits, chat, clock, logo, windows, a city clock), reset.", ["action"], action=text("", ["add_clock", "remove_clock", "hide", "show", "minimize", "reset"]), name=text(""), city=text(""), hours=text("")),
-    tool("change_setting", "Change a setting / show-hide a HUD card (plain words: 'weather card', 'water reminder', 'theme', 'phone pairing'; wrong name = the list back); name=open = Controls panel.", ["name"], name=text(""), value=text("")),
+    tool("change_setting", "Change a setting / show-hide a HUD card (plain words: 'weather card', 'water reminder', 'colour'/'theme' (cyan/gold/green/violet/white), 'phone pairing'; wrong name = the list back); name=open = Controls panel.", ["name"], name=text(""), value=text("")),
     tool("open_usual", "Their usual apps/tabs ('as usual'); yesterday = yesterday's projects, apps and exact tabs (also 'work mode', 'where I left off'); save = what's open now.", [],
          action=text("", ["open", "yesterday", "list", "save", "remove", "forget"]), what=text("")),
     tool("my_day", "How was my day / where did my time go / how long did I code (today or yesterday).", [], when=text("", ["today", "yesterday"])),
@@ -1348,7 +1351,8 @@ TOOLS = [
     tool("project_terminal", "Project terminal: run its script/npm install/docker compose up|down; stop = Ctrl+C what runs there.",
          action=text("", ["run", "stop", "list"]), project=text(), command=text("as said"), where=text("backend, frontend...")),
     tool("arrange_windows", "Place windows: 'VS Code left, Claude right', 'side by side', "
-         "'WhatsApp top right'; save/restore a named setup ('save this as coding'); undo; swap.",
+         "'WhatsApp top right'; save/restore a named setup ('save this as coding'); swap; "
+         "undo = puts back the windows YOU just moved (a plain 'undo that' is press_keys ctrl+z).",
          action=text("", ["arrange", "save", "restore", "undo", "swap", "list", "delete"]),
          windows={"type": "array", "items": {"type": "object", "properties": {
              "name": {"type": "string"}, "spot": {"type": "string", "enum": [
@@ -1376,13 +1380,13 @@ TOOLS = [
     tool("cancel_reminder", "Cancel a reminder/timer (which = its words; everything only if they said all). "
          "show=true: list them with the time left.", which=text("Words or time"), everything=BOOL, show=BOOL),
     tool("notes", "Their notes/list (HUD card + phone). add ('note: X', 'jot down'); a time in it = also "
-         "remind_in_seconds from now. list. done/undo/pin/delete/edit/remind/clear_done; "
+         "remind_in_seconds from now. list ('what's on my list', 'anything I wanted to do'). done/undo/pin/delete/edit/remind/clear_done; "
          "which = words or number. 'Still on your list?' + done = done.", ["action"],
          action=text("", ["add", "list", "done", "undo", "pin", "delete", "edit", "remind", "clear_done"]),
          text=text("The note (add/edit)"), which=text("Which note"), remind_in_seconds=number("")),
     tool("recall", "Look back: past chats ('which song yesterday?'), notes=true, or activity=true (what was on screen).", [], about=text(""),
          when=text("", ["today", "yesterday", "this week", "last week", "this month"]), notes=BOOL, activity=BOOL),
-    tool("update_profile", "Change a setting only when clearly asked. wake_word: 2+ words. voice: an Edge "
+    tool("update_profile", "Change a setting only when clearly asked. name = what to call them ('call me boss'). wake_word: 2+ words. voice: an Edge "
          "id or orpheus-austin. language: tamil/english.",
          ["field", "value"], field=text("", ["name", "real_name", "city", "wake_word", "voice", "language", "chrome_account", "battery_full_at", "water_reminder", "watch_prompts", "notifications"]),
          value=text("")),

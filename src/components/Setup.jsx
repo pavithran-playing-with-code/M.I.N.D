@@ -59,7 +59,7 @@ function KeyStep({ kind, title, why, site, steps, optional, status, onStatus, on
 export default function Setup() {
   const [status, setStatus] = useState(null)
   const [step, setStep] = useState(0)
-  const [about, setAbout] = useState({ real_name: '', call_me: 'Sir', city: '' })
+  const [about, setAbout] = useState({ real_name: '', call_me: 'Sir', city: '', speaks: [] })
   const [custom, setCustom] = useState('')
   const [note, setNote] = useState(null)
   const [finished, setFinished] = useState(false)
@@ -96,7 +96,7 @@ export default function Setup() {
 
   async function saveAbout() {
     const call = about.call_me === 'My name' ? '' : about.call_me === 'custom' ? custom : about.call_me
-    const answer = await act('about', { ...about, call_me: call })
+    const answer = await act('about', { ...about, call_me: call, speaks: about.speaks.join(', ') })
     setNote(answer)
     if (answer.ok) next()
   }
@@ -138,6 +138,16 @@ export default function Setup() {
             {about.call_me === 'custom' && <input value={custom} placeholder="e.g. Captain" onChange={(e) => setCustom(e.target.value)} />}
             <label>Your city (for weather and time)<input value={about.city} placeholder="e.g. Chennai"
               onChange={(e) => setAbout({ ...about, city: e.target.value })} /></label>
+            <label>Do you speak anything besides English?</label>
+            <p className="setup-why">I stay quiet when I hear a language you don't speak, so I don't answer
+              the TV or people around you. Pick yours and I'll always listen to it.</p>
+            <div className="setup-chips">
+              {(status.languages || []).map((l) => (
+                <button key={l} className={about.speaks.includes(l) ? 'on' : ''}
+                  onClick={() => setAbout({ ...about, speaks: about.speaks.includes(l)
+                    ? about.speaks.filter((x) => x !== l) : [...about.speaks, l] })}>{l}</button>
+              ))}
+            </div>
             {note && !note.ok && <p className="setup-note bad">❌ {note.message}</p>}
             <div className="setup-nav">
               <button className="setup-skip" onClick={back}>← Back</button>

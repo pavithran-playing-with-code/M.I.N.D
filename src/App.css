@@ -1962,6 +1962,7 @@ button.cc-row:active { background: rgba(255, 255, 255, 0.1); }
 .phone-qr img { width: 220px; height: 220px; border-radius: 12px; background: #fff; }
 .phone-qr ol { flex: 1; min-width: 200px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }
 .phone-qr .phone-setup-note { flex-basis: 100%; }
+.phone-code { font-size: 26px; letter-spacing: .2em; color: var(--cyan); }
 .phone-setup-note { font-size: 13px; color: var(--muted); word-break: break-all; }
 .phone-setup-note.bad { color: #ff8a8a; }
 .phone-setup-note.ok { color: #6ee7a8; font-size: 15px; }

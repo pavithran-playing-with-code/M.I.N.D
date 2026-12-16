@@ -129,6 +129,7 @@ with open(PID_FILE, "w") as f:
 # no clue), Python writes what EVERY part of M.I.N.D was doing at that moment into logs/crash_trace.txt
 # (the phone door then restarts it and says so in the daily log)
 import faulthandler
+import atexit
 import time as _time
 os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs"), exist_ok=True)
 _trace_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs", "crash_trace.txt")
@@ -142,6 +143,26 @@ CRASH_TRACE.write(_time.strftime("\n===== M.I.N.D started %Y-%m-%d %H:%M:%S (pid
 CRASH_TRACE.flush()
 _trace_size = os.path.getsize(_trace_path)  # (measured BEFORE anything can fail: no race with an early error)
 faulthandler.enable(CRASH_TRACE, all_threads=True)
+
+# WHY it went. The crash recorder above only catches memory-level crashes; an ordinary Python error, or a
+# quiet sys.exit, left nothing at all behind - on 2026-12-15 M.I.N.D stopped twice with no line anywhere, so
+# there was no way to tell a crash from someone clicking the taskbar button. Now every way out says so.
+def _note(why):
+    CRASH_TRACE.write(_time.strftime("[%H:%M:%S] ") + why + "\n")
+    CRASH_TRACE.flush()
+
+_went = {"badly": False}
+
+def _last_words(kind, problem, trace):
+    import traceback
+    _went["badly"] = True  # so the goodbye below doesn't then call it a normal close
+    _note("M.I.N.D stopped on an error it could not handle:\n"
+          + "".join(traceback.format_exception(kind, problem, trace)))
+    _old_hook(kind, problem, trace)
+
+_old_hook = sys.excepthook
+sys.excepthook = _last_words
+atexit.register(lambda: None if _went["badly"] else _note("M.I.N.D closed normally (a proper off, not a crash)"))
 
 def mark_survived_errors():
     # On Windows the recorder also writes down memory errors that a library CAUGHT and survived (ctypes, COM...).
@@ -161,7 +182,6 @@ def mark_survived_errors():
 mark_survived_errors()
 
 # Show "on" on the taskbar button (glowing cyan), and "off" (grey) when M.I.N.D closes
-import atexit
 import taskbar
 import hud
 taskbar.show(True)
@@ -264,6 +284,14 @@ def show_waiting():
 def ready_to_speak():
     if not (reminder_due() or bool(state.alerts)):
         return False
+    if state.muted:
+        # Offline = silent, from the moment you say it. It used to keep speaking whatever was already
+        # queued (two "Claude is done" lines went out during a meeting after "go offline" on 2026-12-15).
+        # Nothing is lost: it goes up as text and the phone was told when the alert was made.
+        show_waiting()
+        state.alerts.clear()
+        shown_early.clear()
+        return False
     import setup
     if setup.needed():
         return False  # (first-run setup: alerts wait. Saying "ready" here made the listening loop spin non-stop)
@@ -333,6 +361,9 @@ WORDS_BEFORE_MIND = 10  # more words than this before "Mind" = a video/someone m
 # "Mind" at the START of a sentence (after a full stop / question mark, or the very beginning)
 SENTENCE_MIND = re.compile(r"(?:^|[.?!]\s+)\W*(?:(?:hey|hi|ok|okay)[\s,]+)?(?:mind|mynd|maind)\b[\s,.!?-]+(?=\S)", re.I)
 UNCLEAR = "(unclear)"  # (no longer returned by command_from: see the note at its end)
+HINT_MATCH = 0.78    # "I heard you but not my name": only for a voice that is clearly his, never a guess
+HINT_GAP = 300       # ...and at most one every 5 minutes, so room talk can never fill the screen with it
+last_hint = 0.0
 SOMEONE_ELSE = 0.57  # voice match below this = clearly not the owner (his 40 test clips: 0.64+; other voices 0.45-0.56)
 MIND_LIKE = {"mind", "mine", "mined", "mint", "mynd", "maind", "mand", "myind", "maine"}
 # ...and "Mind" glued to a sound, from the hearing test: Mindo, Minda, Mindy, Minder, Minding
@@ -352,6 +383,23 @@ def recently_ignored():
 
 def squash(word):
     return re.sub(r"[^a-z]", "", word.lower())
+
+def say_it_again(text, match, strict):
+    # He said something short right after the wake word, in a voice that is clearly his, but Whisper lost the
+    # word "mind", so it was thrown away and he saw NOTHING ("I spoke to it and it just ignored me").
+    # This puts one line beside the reactor: text only, never spoken, never an action, so if a stray room
+    # sentence ever gets this far it costs him nothing but a line he can ignore.
+    global last_hint
+    if strict or state.muted or not (2 <= len(text.split()) <= LOOSE_WORDS):
+        return  # on a call, offline, nothing heard, one word ("Yeah."), or a rambling sentence
+    if match < HINT_MATCH or time.time() - last_hint < HINT_GAP:
+        return
+    if not profile.get("wake_hint", True):
+        return
+    last_hint = time.time()
+    state.add_message("mind", "Heard you, but not my name - say it again?")
+    state.read_now = time.time()  # (the reactor keeps it up long enough to read)
+    print("(Showed him 'say it again?': his voice, but Whisper lost the word 'mind')")
 
 def command_from(sound, strict=False):
     # What you said after "mind". None = not said to M.I.N.D (ignore it), "" = only "mind" was said.
@@ -414,10 +462,14 @@ def command_from(sound, strict=False):
         #  Over two weeks of logs it fired ~110 times and caught ZERO real asks: only him talking to other
         #  people ("Yeah" nearly restarted an app, "Okay" got "Sure, Sir"). Removed: say it again instead.)
         note_ignored()
+        # The words themselves are never logged (family talk used to end up in the log). Only the numbers, so
+        # a day of real use shows WHICH gate threw an ask away: a high match with a few words = it was him.
+        how = f"your voice {match:.2f}" + (", on a call" if strict else "")
         if text:
-            print("(Heard talking without 'mind', ignored)")
+            print(f"(Heard talking without 'mind', ignored: {len(text.split())} words, {how})")
         else:
-            print("(Woke up, but couldn't make out any words)")  # so silent misses show in the log
+            print(f"(Woke up, but couldn't make out any words: {how})")  # so silent misses show in the log
+        say_it_again(text, match, strict)
         return None
     if not text.strip(" .,!?"):
         return None  # nothing clear was heard: stay quiet (it used to say "Hmm?")

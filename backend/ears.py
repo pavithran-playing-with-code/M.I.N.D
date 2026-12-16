@@ -45,6 +45,8 @@ MUSIC_LENGTH = 8     # ...while music plays (it never goes quiet, so the end of 
 WAKE_LENGTH = 15     # ...after "Mind" (an ask to Mind is short; with people talking around it never went quiet)
 PEEK_FIRST = 3.0     # still talking this long after "Mind": start peeking at the words so far...
 PEEK_EVERY = 1.4     # ...and again this often, to notice the ask is already over (see ask_is_over)
+MOST_PEEKS = 3       # ...but no more than this in one turn: every peek costs a cloud request, and a
+                     # long room-talk recording used to send one every 1.4 s for up to 15 seconds
 
 # ("Mind" the ways Whisper writes it: mind, Mind, M.I.N.D)
 MIND_SAID = re.compile(r"\b(?:m\.?i\.?n\.?d|mynd|maind)\b\.?[\s,.!?-]*|மை(?:ண்|ன்)(?:ட்|டு)?[\s,.!?-]*", re.I)
@@ -76,7 +78,7 @@ UNFINISHED_WORDS = {"and", "then", "so", "because", "but", "or", "also", "plus",
 
 # Cloud hearing models, tried in order (both free on Groq)
 CLOUD_MODELS = ["whisper-large-v3", "whisper-large-v3-turbo"]
-cloud = Groq(api_key=os.getenv("GROQ_API_KEY"), max_retries=0, timeout=8)  # give up on a stuck request after 8s
+cloud = Groq(api_key=os.getenv("GROQ_API_KEY", ""), max_retries=0, timeout=8)  # give up on a stuck request after 8s
 listeners = ThreadPoolExecutor(max_workers=4)  # hearing requests run side by side (a second model if the first is slow, early guesses)
 
 # Whisper sometimes "hears" these in plain noise
@@ -98,9 +100,12 @@ mic = pyaudio.PyAudio()
 speech_threshold = 60  # how loud speech must be; set by calibrate()
 noise_level = 20       # the room's background noise; set by calibrate()
 
-# Put the wake word in profile.json so you can change it there
-profile.setdefault("wake_word", DEFAULT_WAKE_WORD)
-save_profile()
+# Put the wake word in profile.json so you can change it there. Only written when it's really
+# missing: just importing ears used to save the whole profile, so a script that set something in
+# memory and then imported ears wrote it to his real settings (it left M.I.N.D speaking Tamil).
+if "wake_word" not in profile:
+    profile["wake_word"] = DEFAULT_WAKE_WORD
+    save_profile()
 
 class SilentMic:
     # Stands in when there's no microphone (a desktop PC without one, a server): it "hears" silence, so
@@ -340,7 +345,7 @@ def keep_recording(stream, frames, loud=0, stop=None, owner_only=False):
     if owner_only:
         longest = min(longest, WAKE_LENGTH)
     started = time.time()
-    peek, next_peek = None, PEEK_FIRST  # (the sound so far, its words being worked out), when to peek next
+    peek, next_peek, peeks = None, PEEK_FIRST, 0  # (sound so far, its words being worked out), when, how many
     while time.time() - started < longest:
         if stop and stop():
             return None  # (something typed is waiting: it goes first, this sound is dropped)
@@ -361,9 +366,16 @@ def keep_recording(stream, frames, loud=0, stop=None, owner_only=False):
                     early.update(sound=peek[0], job=peek[1])
                     return peek[0]  # (what was said up to that peek: the ask is in it)
                 peek = None
-            if peek is None and spent >= next_peek:
-                so_far = b"".join(frames)
-                peek = (so_far, guesser.submit(transcribe_cloud, so_far), spent)
+            if peek is None and spent >= next_peek and peeks < MOST_PEEKS and not running_low():
+                if other_voice is None:
+                    # Whose voice is it? This is done on the laptop and costs nothing, so room talk no
+                    # longer spends requests. (It used to be checked only at a pause, which never comes
+                    # while people are talking, so peeking started before anyone had asked.)
+                    other_voice = clearly_someone_else(b"".join(frames))
+                if not other_voice:
+                    so_far = b"".join(frames)
+                    peek = (so_far, guesser.submit(transcribe_cloud, so_far), spent)
+                    peeks += 1
                 next_peek = spent + PEEK_EVERY
         levels = (levels + [volume])[-30:]
         background = float(np.percentile(levels, 20)) if len(levels) >= 10 else 0.0
@@ -389,6 +401,12 @@ def keep_recording(stream, frames, loud=0, stop=None, owner_only=False):
             # Clearly not the owner (TV, people in the room): no early guesses to Whisper while it records.
             # Nov 19-25: ~1,500 wake-ups for ~58 real commands, and each pause in room talk sent one more request.
             if silence >= DONE_PAUSE:
+                break
+            continue
+        if guess is None and running_low():
+            # Few hearings left today: don't spend one guessing while they may still be talking.
+            # The turn still ends properly, just on the pause instead of on the words.
+            if silence >= MORE_PAUSE:
                 break
             continue
         if guess is None:
@@ -451,30 +469,34 @@ def fix_text(text):
     return text
 
 # Words Whisper should expect, so it spells them right
-COMMON_WORDS = ["HUD", "WhatsApp", "Jarvis mode", "YouTube", "VS Code", "Chrome", "Claude", "lofi", "Tamil", "grammar", "volume"]
+# M.I.N.D's own words, the same for everybody. Their language, songs, projects, city and Chrome accounts
+# are added by hint_words() from their own profile: "Tamil" and "lofi" used to sit in this list, which only
+# helped one person and taught a friend's Whisper a word they never say.
+COMMON_WORDS = ["HUD", "WhatsApp", "Jarvis mode", "YouTube", "VS Code", "Chrome", "Claude", "grammar", "volume"]
 
 # Example commands in the hint teach Whisper that "Mind," is a NAME. With only a word list it kept
 # turning "Mind, lock my laptop" into "I'm going to lock my laptop" or "Mind if I...", and then
 # M.I.N.D ignored you. Hearing test (20 of the owner's commands, laptop mic): 77% -> 89% words right.
 # (None of the test sentences are in here, so the test can't cheat.)
-EXAMPLES = ["Mind, open Chrome.", "Mind, check my battery.", "Mind, play a Tamil song on YouTube."]
+EXAMPLES = ["Mind, open Chrome.", "Mind, check my battery."]
+
+def examples():
+    # The third example names a language THEY speak ("a Tamil song" was fixed in here, which taught a
+    # German friend's Whisper to expect Tamil).
+    import languages
+    others = [languages.LANGUAGES[k]["name"] for k in sorted(languages.spoken()) if k != languages.ALWAYS]
+    song = f"Mind, play a {others[0]} song on YouTube." if others else "Mind, play a song on YouTube."
+    return EXAMPLES + [song]
 HINT_LENGTH = 600  # Whisper only reads ~224 tokens of hint; the old one was over that with junk
 
-PLAIN_SONG_WORDS = {"song", "songs", "music", "mix", "tamil", "melody", "good", "upbeat", "some", "a", "the", "video"}
-
-def song_names():
-    # The names in the songs you played, newest first, without plain words
-    # ("good Tamil melody song" adds nothing; "Rathinamo" is the word Whisper needs)
-    names = []
-    for song in reversed(profile.get("songs", [])):
-        name = " ".join(w for w in song.split() if w.lower() not in PLAIN_SONG_WORDS)
-        if name and name.lower() not in (n.lower() for n in names):
-            names.append(name)
-    return names[:8]
+# (song_names lives in memory.py now: asking for it must not load this file's wake-word model)
+from memory import song_names  # noqa: E402  (still reachable as ears.song_names, as before)
 
 def hint_words():
     # Names Whisper should spell right: yours, your city, songs and projects
+    import languages
     words = [profile.get("city", "")] + COMMON_WORDS
+    words += [languages.LANGUAGES[k]["name"] for k in sorted(languages.spoken()) if k != languages.ALWAYS]
     words += list(profile.get("corrections", {}).values()) + list(profile.get("shortcuts", {}))
     words += song_names()
     import pc
@@ -492,7 +514,7 @@ def make_hint():
     # Never things like "I live in ...": on music or noise Whisper sometimes repeats the hint
     # back as if you said it ("I live in Kishore" became fake commands). copied_hint() catches that.
     who = f"{profile['real_name']} talking to Mind. " if profile.get("real_name") else ""
-    hint = who + " ".join(EXAMPLES) + " Words: "
+    hint = who + " ".join(examples()) + " Words: "
     for word in hint_words():
         if len(hint) + len(word) + 2 > HINT_LENGTH:
             break
@@ -523,7 +545,7 @@ def copied_hint(text):
     found = [f" {said} ".find(f" {w} ") for w in items if len(w) > 2 and w not in common and f" {w} " in f" {said} "]
     if len(found) >= 4 and found == sorted(found):
         return True
-    return sum(simple(e) in said for e in EXAMPLES) >= 2  # 2 example commands at once
+    return sum(simple(e) in said for e in examples()) >= 2  # 2 example commands at once
 
 def language():
     # For the offline backup: English only, or detect (Tamil/English) in Tamil mode
@@ -576,6 +598,25 @@ def hear_as(ogg, language, model):
     confidence = sum(s["avg_logprob"] * (s["end"] - s["start"]) for s in parts) / seconds
     return " ".join(s["text"] for s in parts), confidence
 
+SAVE_BELOW = 40  # fewer cloud hearings left today than this: spend them only on the real ask
+UNSURE = -0.7  # Whisper's own score for how clear that was; below this its answer is often a near-miss
+sureness = {"last": 0.0}  # how sure Whisper was about the last thing it heard
+
+def left_today(model):
+    # How many requests Groq says this model has left today (it tells us in every answer).
+    # Unknown (nothing heard yet since the restart) counts as plenty, so an untried model is tried.
+    left = limits.usage.get(model, {}).get("left")
+    return 999 if left is None else left
+
+def hearing_left():
+    return max(left_today(m) for m in CLOUD_MODELS)
+
+def running_low():
+    # Groq's free Whisper is 100 requests a DAY per model - 200 in all - and a day of room talk used to
+    # eat both long before the evening (on 2026-12-15 both were empty by 4 PM, so Mind went deaf exactly
+    # when he wanted it). Below SAVE_BELOW, what's left is kept for the one hearing that matters.
+    return hearing_left() < SAVE_BELOW
+
 model_free_at = {}  # Whisper model -> when its free per-minute limit lets us use it again
 NO_NET_SECONDS = 15  # after a "Connection error", skip the cloud for this long (straight to offline)
 net = {"down_until": 0.0}
@@ -597,7 +638,8 @@ def transcribe_cloud(sound, ogg=None):
         return None  # the internet was just down: don't send requests that will fail (offline does it)
     languages = ("en", "ta") if tamil_mode() else ("en",)
     ogg = ogg or to_ogg(sound)
-    order = sorted(CLOUD_MODELS, key=lambda m: model_free_at.get(m, 0) > time.time())  # resting ones last
+    # Resting ones last, then whichever has the most requests left today (large-v3 runs out first)
+    order = sorted(CLOUD_MODELS, key=lambda m: (model_free_at.get(m, 0) > time.time(), -left_today(m)))
     if languages == ("en",):
         return hear_fast(ogg, order)
     for model in order:
@@ -611,12 +653,15 @@ def transcribe_cloud(sound, ogg=None):
             except RateLimitError as e:
                 pause = float(e.response.headers.get("retry-after", 30))
                 model_free_at[model] = time.time() + pause
+                limits.note_empty(model, e.response.headers)  # so a restart knows it's spent for today
+                limits.note_busy(model, pause)
                 print(f"Hearing model {model} is at its free limit for {pause:.0f}s, using the other one")
             except Exception as e:
                 if not no_connection(e):
                     print(f"Cloud hearing ({model}, {lang}) failed: {str(e)[:100]}")
         if heard:
             text, confidence = max(heard, key=lambda h: h[1])
+            sureness["last"] = confidence
             return text if confidence >= MIN_CONFIDENCE else ""
     return None
 
@@ -635,9 +680,12 @@ def hear_fast(ogg, order):
             try:
                 text, confidence = job.result()
                 answer = text if confidence >= MIN_CONFIDENCE else ""
+                sureness["last"] = confidence
             except RateLimitError as e:
                 pause = float(e.response.headers.get("retry-after", 30))
                 model_free_at[model] = time.time() + pause
+                limits.note_empty(model, e.response.headers)  # so a restart knows it's spent for today
+                limits.note_busy(model, pause)
                 print(f"Hearing model {model} is at its free limit for {pause:.0f}s, using the other one")
             except Exception as e:
                 if not no_connection(e):
@@ -646,6 +694,8 @@ def hear_fast(ogg, order):
             return answer
         if not backup_asked:  # slow or failed: ask the other model(s) too
             backup_asked = True
+            if not done and running_low():
+                continue  # only slow, and few left today: wait for the first one instead of paying twice
             for model in order[1:]:
                 job = listeners.submit(hear_as, ogg, "en", model)
                 jobs[job] = model
@@ -747,8 +797,100 @@ def transcribe_offline(sound):
         return ""
     return answer["text"]
 
+# ---------- When Groq's free hearing is spent for the day ----------
+# Groq gives 100 Whisper requests a DAY per model (200 in all), and a day of room talk empties both -
+# on 2026-12-15 they were gone by 4 PM. M.I.N.D then fell back to the offline model, which is slow and,
+# being English-only, turned Tamil into nonsense ("நாளைக்கு மழை வருமா?" came back as "4K, Mardai Varum?").
+# Gemini's free tier is far bigger and writes Tamil in Tamil letters, so it takes the next turn instead.
+# Measured 2026-12-15: gemini-3.5-flash-lite 1.4-1.8 s, both Tamil and English word for word.
+# Only the quick "lite" models: gemini-3.5-flash kept taking longer than its own deadline, and
+# each model that gives up costs GEMINI_WAIT seconds before the next one is tried.
+GEMINI_EARS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+GEMINI_WAIT = 10000  # milliseconds. Google refuses anything under 10 s ("deadline is too short")
+WRITE_IT_DOWN = """Write down exactly what is said in this recording, word for word, in the language it was
+spoken (Tamil in Tamil letters, English in English). Just the words: no explanation, no quotes, no
+translation. If nothing is clearly said, reply with nothing at all."""
+
+def as_wav(sound, rate=RATE):
+    holder = io.BytesIO()
+    with wave.open(holder, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(sound)
+    return holder.getvalue()
+
+def transcribe_gemini(sound, why="Groq's free hearing is spent for today"):
+    # The words, or None if Gemini couldn't be used either (no key, no internet, every model busy).
+    if not os.getenv("GEMINI_API_KEY") or time.time() < net["down_until"]:
+        return None
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"),
+                              http_options=types.HttpOptions(timeout=GEMINI_WAIT))
+        part = types.Part.from_bytes(data=as_wav(sound), mime_type="audio/wav")
+        for model in GEMINI_EARS:
+            try:
+                reply = client.models.generate_content(model=model, contents=[part, WRITE_IT_DOWN])
+                words = (reply.text or "").strip()
+                if words:
+                    print(f"({why}, heard with {model} instead)")
+                    return words
+            except Exception as e:
+                if not no_connection(e):
+                    print(f"(Gemini hearing, {model}: {str(e)[:80]})")
+    except Exception as e:
+        print(f"(Gemini hearing failed: {str(e)[:90]})")
+    return None
+
+CLEARLY_TALKING = 0.8  # seconds of real talking in a recording before "I heard nothing" counts as a miss
+
+def seconds_of_talking(sound):
+    # Roughly how long someone really talked here, ignoring silence and steady fan/room noise.
+    # (The same way the voiceprint picks words out of a recording.)
+    samples = np.frombuffer(sound, np.int16)
+    frame = 320  # 20 ms
+    rows = samples[:len(samples) // frame * frame].reshape(-1, frame).astype(np.float32)
+    if len(rows) < 10:
+        return 0.0
+    loud = np.sqrt((rows ** 2).mean(axis=1))
+    return float((loud > max(np.percentile(loud, 30) * 2, 60)).sum()) * 0.02
+
+def their_other_languages():
+    import languages
+    return len(languages.spoken()) > 1
+
+def near_miss(text):
+    # Whisper answered, but was not at all sure, and this user speaks a language it is weak at.
+    return bool((text or "").strip()) and sureness["last"] < UNSURE and their_other_languages()
+
+def wrong_letters(text):
+    # Whisper was SURE, and still wrong: turbo writes Tamil in English letters ("Naalekku malai varumaa?",
+    # "4K, M.I.D.I.D.I.D.M.A") whenever large-v3 is at its minute limit and the turn falls to it. The score
+    # can't see that - the letters can. Only for a user whose own language has its own writing.
+    import languages
+    return languages.wrong_letters(text)
+
+def missed_it(sound, text):
+    # Whisper came back with nothing, but someone clearly talked for a while: that's an ask M.I.N.D
+    # would simply have ignored (181 of these in six days). Worth one free Gemini hearing.
+    return not (text or "").strip() and seconds_of_talking(sound) >= CLEARLY_TALKING
+
+def why_again(sound, text):
+    # What to put in the log, so it never claims a free limit that was not actually hit
+    if missed_it(sound, text):
+        return "Whisper heard no words though someone clearly talked"
+    if wrong_letters(text):
+        return f"Whisper answered in the wrong letters ({(text or '').strip()[:40]!r})"
+    return "Whisper was unsure"
+
 def transcribe(sound):
     text = transcribe_cloud(sound)
+    if text is None:
+        text = transcribe_gemini(sound)  # Groq ran out for today, or is down
+    elif missed_it(sound, text) or near_miss(text) or wrong_letters(text):
+        text = transcribe_gemini(sound, why_again(sound, text)) or text
     if text is None:
         text = transcribe_offline(sound)
     return text.strip()
@@ -779,6 +921,10 @@ def to_text(sound, show=True):
             early.clear()
         if text is None:
             text = transcribe(sound)
+        elif missed_it(sound, text) or near_miss(text) or wrong_letters(text):
+            # The guess made while they paused heard nothing either, and they clearly talked.
+            # (Asking transcribe() again here would spend another Groq request for the same sound.)
+            text = transcribe_gemini(sound, why_again(sound, text)) or text
         text = fix_text(text).strip(" .,!?")
         if copied_hint(text):
             return ""

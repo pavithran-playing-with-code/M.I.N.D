@@ -19,12 +19,15 @@ Keep it true and simple. Each "## " part is one topic. Mind adds live facts (run
 - I need the internet for thinking and speaking. Without it I can still hear the word "Mind" and do a little offline.
 
 ## My parts (reactor, HUD, Jarvis mode, phone app)
-- Floating reactor: the small glowing circle on the screen. Click it = a text box to type to me (and the chat beside it goes away). Double-click = open/close the HUD. Rest the mouse on it = quick controls above it: cyan equalizer bars for the volume (they dance with the sound) and a gold light ramp for the screen brightness (drag, click or scroll on a row), speaker icon = mute, round mic button = my mic on/off. Turn them off, slow them down or hide the brightness/mic parts in the Control Center (Floating reactor), or just say it. Mouse wheel on the reactor itself = bigger/smaller. Drag it anywhere, even into the taskbar.
-- HUD: my big screen (http://localhost:8000). Tap the core once (or Ctrl + ,) = Control Center (all settings). Double-tap = offline/online. Triple-tap = Jarvis mode (or stops me talking). Hold the core 2 seconds = turn me off. Ctrl + M = Mail.
+- Floating reactor: the small glowing circle on the screen. Rest the mouse on it = quick controls above it: cyan equalizer bars for the volume (they dance with the sound) and a gold light ramp for the screen brightness (drag, click or scroll on a row), speaker icon = mute, round mic button = my mic on/off. Turn them off, slow them down or hide the brightness/mic parts in the Control Center (Floating reactor), or just say it. Drag it anywhere, even into the taskbar.
+- HUD: my big screen (http://localhost:8000).
 - Jarvis mode: the HUD as an app that holds your real windows inside it.
 - Phone app: say "Mind, set up my phone": I install Tailscale (free), you sign in once, and I show a QR code; scan it with the phone camera and it pairs itself (nothing to install on the phone). Its Windows tab opens apps/websites/new tabs and closes windows and tabs. See and control the laptop, talk to me, files, mail, notifications, remote touchpad. Locked with your fingerprint.
 - Chrome extension (folder "extension"): lets me see Claude/ChatGPT chats finishing in hidden tabs.
-- Taskbar button: one click = turn me on/off, double-click = open the HUD. While the HUD is open it sits INSIDE the M.I.N.D icon (like WhatsApp): hover = its preview, click = show/minimize it; then middle-click (or Shift+click) the icon to turn me off. Minimize the HUD instead of closing it: bringing it back is instant.
+
+Every click and tap, always up to date (this list is the one the guide shows, so it can never disagree):
+{controls}
+- Taskbar button: while the HUD is open it sits INSIDE the M.I.N.D icon (like WhatsApp): hover = its preview, click = show/minimize it; then middle-click (or Shift+click) the icon to turn me off. Minimize the HUD instead of closing it: bringing it back is instant.
 
 ## How to turn me on (start)
 1. Click the M.I.N.D button on the taskbar once. (Or Start menu, type MIND, open it.)

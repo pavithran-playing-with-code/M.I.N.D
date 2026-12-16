@@ -73,6 +73,11 @@ GROUPS = [
         toggle("live", "Live brain", hint="Off = the slower backup brain does everything"),
         choice("language", "Language", "english", [("english", "English"), ("tamil", "Tamil")],
                hint="English = English even when you speak Tamil; it speaks Tamil only when you ask"),
+        # What you SPEAK is a different thing from what it REPLIES in (he speaks Tamil and wants English
+        # back). M.I.N.D stays quiet when it hears a language you don't speak, so this list decides who it
+        # thinks is the room talking. Getting it wrong on a friend's laptop muted every ask they made.
+        words("speaks", "Languages I speak",
+              hint="Comma separated. English is always included. It ignores talk in any other language"),
     ]),
     ("Things it tells me", [
         choice("notifications", "App notifications", "full",
@@ -81,11 +86,13 @@ GROUPS = [
         toggle("alert_battery", "Low battery"),
         toggle("alert_unplug", "Unplug the charger"),
         toggle("alert_bluetooth", "Bluetooth device battery low", hint="Earbuds, headphones, a mouse: at 20 percent, and again at 10"),
-        amount("battery_full_at", "Unplug reminder at (%)", 90, 50, 100),
+        amount("battery_full_at", "Unplug reminder at (%)", 90, 0, 100, "0 = never remind me"),
         toggle("alert_terminal", "A long terminal command finishes", hint="Builds, installs, deploys (15 s or longer)"),
         toggle("alert_mail", "New important Gmail", hint="Who it's from and the subject"),
         toggle("water_reminder", "Drink water"),
         toggle("alert_break", "Take a break"),
+        toggle("wake_hint", "Tell me when I wasn't heard",
+               hint="You said something but the word 'Mind' was missed: a line by the reactor, never spoken"),
         toggle("alert_care", "Check on me", hint="Rough patch, lunch, end-of-day 'nice work' (max 3 a day)"),
         toggle("alert_late", "It's getting late"),
         toggle("alert_morning", "Good morning"),
@@ -222,6 +229,17 @@ def apply(key, value):
         profile["phone_pairing_until"] = time.time() + 600 if value else 0  # (it closes by itself after 10 minutes)
     elif key == "wake_word" and len(value.split()) < 2:
         return "A wake phrase needs at least two words, or it wakes up by accident."
+    elif key == "speaks":
+        # A typo ("Spainish") would silently mute that language, so say which words weren't understood
+        import languages
+        import re as _re
+        said = [w.strip() for w in _re.split(r"[,/]|\band\b", value) if w.strip()]
+        known = {k for k in languages.LANGUAGES} | {a["name"].lower() for a in languages.LANGUAGES.values()}
+        unknown = [w for w in said if w.lower() not in known]
+        if unknown:
+            return (f"I don't know {', '.join(unknown)}. I know: " + ", ".join(languages.known_names()))
+        profile[key] = value
+        languages._cache.clear()   # the next thing heard is judged by the new list, not the old one
     else:
         profile[key] = value
     return None

@@ -27,6 +27,20 @@ def note(model, headers):
             entry.update(left=int(left), limit=int(limit))
         entry["busy_until"] = 0  # it just answered, so it's not resting
 
+def note_empty(model, headers):
+    # A "429, you have none left today" answer carries the numbers too. Remember them (but leave the
+    # resting time alone, unlike note): without this a restart in the evening believed both hearing
+    # models were full again, and spent the night asking a model that had nothing left.
+    left = headers.get("x-ratelimit-remaining-requests")
+    if left is None:
+        return
+    with lock:
+        entry = usage.setdefault(model, {"busy_until": 0})
+        entry["left"] = int(left)
+        limit = headers.get("x-ratelimit-limit-requests")
+        if limit is not None:
+            entry["limit"] = int(limit)
+
 def note_busy(model, seconds):
     # Groq said "wait": only show it on the HUD if it's a long wait (the daily limit, not a short pause)
     if seconds < 60:

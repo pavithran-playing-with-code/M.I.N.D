@@ -42,6 +42,7 @@ export default function PhoneSetup({ autoStart = true }) {
             <li>Set up your fingerprint when it asks.</li>
             <li>In Chrome's menu tap <b>Add to Home screen</b>.</li>
           </ol>
+          {s.code && <p className="phone-setup-note">App already on your phone and asking for a code? Type <b className="phone-code">{s.code}</b></p>}
           <p className="phone-setup-note">Your phone address: {s.address}<br />The code works for 10 minutes, for one phone.</p>
         </div>
       ) : (
@@ -52,6 +53,7 @@ export default function PhoneSetup({ autoStart = true }) {
         </ul>
       )}
       {!s.qr && s.message && <p className={`phone-setup-note ${s.error ? 'bad' : s.step === 'paired' ? 'ok' : ''}`}>{s.message}</p>}
+      {!s.qr && s.step === 'paired' && s.code && <b className="phone-code">{s.code}</b>}
       {s.link && !s.qr && !s.error && (
         <button className="setup-link" onClick={() => post('/api/phone_setup/open')}>Open that page again ↗</button>
       )}

@@ -36,6 +36,8 @@ def status():
         "real_name": profile.get("real_name", ""),
         "call_me": profile.get("name", ""),
         "city": profile.get("city", ""),
+        "speaks": profile.get("speaks", ""),
+        "languages": language_names(),
         "gemini": has_key("gemini"),
         "groq": has_key("groq"),
         "voice": os.path.exists(VOICEPRINT),
@@ -44,11 +46,15 @@ def status():
         "lines": voice_lines(),
     }
 
+def language_names():
+    import languages
+    return languages.known_names()   # everything it can recognise, besides English
+
 def voice_lines():
     import speaker
     return speaker.SENTENCES  # what they read out while M.I.N.D learns their voice
 
-def save_about(real_name, call_me, city):
+def save_about(real_name, call_me, city, speaks=""):
     real_name, call_me, city = (str(x or "").strip()[:40] for x in (real_name, call_me, city))
     if not real_name:
         return False, "Tell me your name first."
@@ -56,6 +62,13 @@ def save_about(real_name, call_me, city):
     profile["name"] = call_me or real_name.split()[0]
     if city:
         profile["city"] = city
+    # Languages they speak. English is always included; anything else they say here stops being treated as
+    # "the room talking". Left empty = English only, which is right for most people.
+    import languages
+    known = {k for k in languages.LANGUAGES} | {a["name"].lower() for a in languages.LANGUAGES.values()}
+    picked = [w.strip() for w in str(speaks or "").split(",") if w.strip().lower() in known]
+    profile["speaks"] = ", ".join(picked) if picked else "english"
+    languages._cache.clear()
     save_profile()
     return True, f"Nice to meet you, {real_name}!"
 
@@ -126,7 +139,7 @@ def finish():
     return True, "All set! Restarting once to load your keys (about 30 seconds)."
 
 ACTIONS = {
-    "about": lambda a: save_about(a.get("real_name"), a.get("call_me"), a.get("city")),
+    "about": lambda a: save_about(a.get("real_name"), a.get("call_me"), a.get("city"), a.get("speaks")),
     "key": lambda a: check_key(a.get("kind"), a.get("key")),
     "open": lambda a: open_page(a.get("what")),
     "voice": lambda a: learn_voice(),

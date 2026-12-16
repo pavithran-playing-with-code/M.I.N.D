@@ -101,7 +101,7 @@ def game_result(game, score, won, draw=False):
 # Every ability with things to SAY (no keywords needed: any natural way works). Shown on the HUD; tapping an
 # example sends it as a command. Keep this list in step with the tools.
 ABILITIES = [
-    ("🎵", "Music & videos", ["play Rathinamo", "play some lofi", "pause the song", "play the song", "replay the song",
+    ("🎵", "Music & videos", ["play {song}", "play some lofi", "pause the song", "play the song", "replay the song",
                               "next song", "skip ahead 30 seconds", "go back 10 seconds", "play it faster",
                               "turn on subtitles", "full screen", "which song is this?",
                               "volume to 30", "find the video where a guy builds a pool in the jungle"]),
@@ -137,7 +137,7 @@ ABILITIES = [
                     "add buy milk to my list", "what's on my notes?", "tick off the bank one", "pin the rent note",
                     "remind me about the milk note at 6", "clear my done notes"]),
     ("☁️", "Weather & news", ["what's the weather?", "will it rain tomorrow?", "any news today?",
-                              "gold rate in Chennai today", "who won the last India match?"]),
+                              "gold rate in {city} today", "who won the last India match?"]),
     ("🖼️", "HUD & pictures", ["show me Iron Man suits", "suggest a keyboard under 2000", "open the HUD",
                               "Jarvis mode", "add a clock for Tokyo", "open settings"]),
     ("🎮", "Fun", ["let's play snake", "play 2048", "tic tac toe", "typing test for 60 seconds", "tell me a story"]),
@@ -223,11 +223,21 @@ def hide_guide():
 def show_guide():
     open_guide("tour")  # (the first start after setup: the step-by-step tour, not a page to read)
 
+def theirs(example):
+    # Examples are written with {song} and {city} so the guide shows THEIR song and THEIR city.
+    # They used to say "play Rathinamo" and "gold rate in Chennai today", which means nothing to a friend.
+    from memory import profile
+    songs = profile.get("songs") or []
+    city = profile.get("city")
+    if not city:
+        example = example.replace(" in {city}", "")   # "gold rate today" reads better than "in my city"
+    return example.replace("{song}", songs[-1] if songs else "a song").replace("{city}", city or "")
+
 def guide_data():
     rows = lambda items: [{"icon": i, "name": n, "rows": [{"do": d, "get": g} for d, g in r]} for i, n, r in items]
     return {"start": [{"icon": i, "name": n, "line": l, "try": t} for i, n, l, t in START], "start_try": START_TRY,
             "controls": rows(CONTROLS), "phone": rows(PHONE_GUIDE),
-            "say": [{"icon": i, "name": n, "say": s} for i, n, s in ABILITIES]}
+            "say": [{"icon": i, "name": n, "say": [theirs(e) for e in s]} for i, n, s in ABILITIES]}
 
 def what_can_you_do(topic=""):
     # Tool: the Mind Guide on the HUD. topic "guide"/"how to use" = the Controls tab, a topic = Say-it filtered to it

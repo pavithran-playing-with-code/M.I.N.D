@@ -134,7 +134,7 @@ def check_battery():
         # "Unplug" reminder when it REACHES your level while M.I.N.D runs (default 90 %, better for the
         # battery than charging to 100; "battery_full_at" in profile.json). Not at every restart.
         enough = int(profile.get("battery_full_at", 90))
-        if level >= enough and was is not None and was < enough:
+        if enough > 0 and level >= enough and was is not None and was < enough:  # 0 = they turned it off
             say("battery_full", f"Battery's at {level} percent, you can unplug the charger.",
                 f"பேட்டரி {level} சதவீதம் ஆயிடுச்சு, சார்ஜர் எடுத்துடலாம்.", 12, still=plugged)
         return

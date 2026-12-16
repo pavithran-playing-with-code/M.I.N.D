@@ -852,7 +852,7 @@ def lock_pc():
 
 # ---------- Looking at the screen ----------
 VISION_MODEL = "qwen/qwen3.8-27b"  # the Groq model on this account that can see images
-vision = Groq(api_key=os.getenv("GROQ_API_KEY"), max_retries=0)
+vision = Groq(api_key=os.getenv("GROQ_API_KEY", ""), max_retries=0)  # "" not None: a friend may skip the Groq key in setup, and Groq(None) refuses to be built
 
 def look_at_screen(question="What's on the screen?"):
     return ask_eyes(ImageGrab.grab(), f"This is a screenshot of the user's screen. {question} Answer briefly.")

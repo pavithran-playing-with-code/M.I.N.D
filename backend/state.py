@@ -1,8 +1,11 @@
 # State: what M.I.N.D is doing right now, shared with the HUD (the web page).
 # The HUD reads it through server.py, and sends typed commands and orb clicks back.
 import re
+import sys
 import time
+import types
 import threading
+import contextvars
 from collections import deque
 
 lock = threading.Lock()
@@ -17,7 +20,19 @@ location = None               # {"lat", "lon", "name"} from the HUD (your browse
 muted = False                 # "offline": mic off (double-tap the core to switch)
 live = False                  # a M.I.N.D Live talk is on (live_brain.py): the old ears wait
 tone = ""                     # how your last words sounded, e.g. "louder and faster than usual"
-last_user_text = ""           # what you last asked (risky clicks must be in your own words)
+# state.last_user_text = what you last asked: sending, deleting, risky clicks... only happen when YOUR OWN words
+# say so. Each talk has its OWN copy (the laptop talk, a phone message, the backup brain): it used to be one shared
+# value, so "send it" on the phone could have let a laptop talk send something too. Use it like a normal variable.
+# Anywhere outside a talk (a new thread, a button) it is empty, so a risky action there is refused, not allowed.
+_your_words = contextvars.ContextVar("last_user_text", default="")
+class _State(types.ModuleType):
+    @property
+    def last_user_text(self):
+        return _your_words.get()
+    @last_user_text.setter
+    def last_user_text(self, words):
+        _your_words.set(words or "")
+sys.modules[__name__].__class__ = _State
 ears_heard = ""               # what the wake-up ears heard you say to M.I.N.D, and when
 ears_heard_at = 0.0
 learn_voice = False           # "learn my voice" was asked: main.py runs it after the reply

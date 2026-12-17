@@ -1,5 +1,5 @@
 {
-  "version": 48,
+  "version": 49,
   "date": "2026-12-17",
-  "notes": "Safer: something Mind reads out to you (an alert, an email, a chat answer) can no longer make it do things by itself; only you can, by typing or by your own learned voice. If you haven't taught Mind your voice, answer its offers by typing. Updates can only touch Mind's own folder. Fixing your grammar no longer opens the big screen over your work."
+  "notes": "Safer: when you talk to Mind on the laptop and the phone at the same time, each talk only acts on its own words, so a 'send it' on one can never make the other send or delete something."
 }

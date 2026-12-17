@@ -1,5 +1,5 @@
 {
-  "version": 47,
-  "date": "2026-12-16",
-  "notes": "Hearing: Tamil and other languages are understood even when the free hearing limit is hit, and a mis-hearing that comes back in the wrong letters is now caught. The taskbar button can always turn Mind off. Going offline is silent straight away. Mind tells you when it heard you but not its name. Setup asks which languages you speak, so room talk is judged by yours. 'Open my usual' answers at once instead of waiting for every app."
+  "version": 48,
+  "date": "2026-12-17",
+  "notes": "Safer: something Mind reads out to you (an alert, an email, a chat answer) can no longer make it do things by itself; only you can, by typing or by your own learned voice. If you haven't taught Mind your voice, answer its offers by typing. Updates can only touch Mind's own folder. Fixing your grammar no longer opens the big screen over your work."
 }

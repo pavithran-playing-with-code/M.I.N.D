@@ -203,8 +203,24 @@ def healthy(seconds=120):
         time.sleep(3)
     return False
 
+def safe_name(name):
+    # A file name out of the download's own release_files.txt, so it must be checked before it is used:
+    # an absolute path ("C:/Windows/System32/x") makes os.path.join IGNORE the M.I.N.D folder completely,
+    # and ".." climbs out of it. Both would let an update write (or delete) files anywhere on the laptop.
+    if not name or ":" in name or os.path.isabs(name) or name[0] in "/" + os.sep:
+        return False
+    target = os.path.realpath(os.path.join(ROOT, name))
+    return target.startswith(os.path.realpath(ROOT) + os.sep)
+
+def safe_names(names, what):
+    # Checked BEFORE anything is copied or deleted, so a bad list stops the update instead of half-doing it
+    bad = next((n for n in names if not safe_name(n)), None)
+    if bad:
+        raise RuntimeError(f"{what} has a path that leaves the M.I.N.D folder ({bad[:80]})")
+    return names
+
 def copy_in(source, names):
-    for name in names:
+    for name in safe_names(names, "the file list"):  # (checked again here: this writes real files)
         target = os.path.join(ROOT, name)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copy2(os.path.join(source, name), target)
@@ -227,12 +243,19 @@ def apply(pid):
         with open(os.path.join(work, "new.zip"), "wb") as f:
             f.write(data)
         with zipfile.ZipFile(os.path.join(work, "new.zip")) as z:
+            for member in z.namelist():  # (a zip can't write outside the folder it's unpacked into)
+                if not os.path.realpath(os.path.join(work, member)).startswith(os.path.realpath(work) + os.sep):
+                    raise RuntimeError(f"the download has a strange path ({member[:80]})")
             z.extractall(work)
         new = next(os.path.join(work, d) for d in os.listdir(work) if os.path.isdir(os.path.join(work, d)))
         new_files = release_files(new)
         if not new_files:
             raise RuntimeError("the download has no file list")
         old_files = release_files(ROOT)
+        # Both lists decide which files get written and which get DELETED, and the new one comes out of the
+        # download itself. Checked here, before a single file is touched.
+        safe_names(new_files, "the download's file list")
+        safe_names(old_files, "this version's own file list")
         version = json.load(open(os.path.join(new, "version.json"), encoding="utf-8"))["version"]
     except Exception as e:
         log(f"Download failed, nothing changed: {e}")
@@ -254,6 +277,9 @@ def apply(pid):
     try:
         copy_in(new, new_files)
         for name in set(old_files) - set(new_files):  # files the new version doesn't have any more
+            if not safe_name(name):  # (checked again: deleting the wrong file is the worst thing here)
+                log(f"Refused to delete a path outside M.I.N.D: {name[:80]}")
+                continue
             try:
                 os.remove(os.path.join(ROOT, name))
             except OSError:

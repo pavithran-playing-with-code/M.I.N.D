@@ -180,15 +180,18 @@ def recently_shown():
             + (" (" + ", ".join(c["name"] for c in s.get("cards", []) if c.get("name"))[:120] + ")" if any(c.get("name") for c in s.get("cards", [])) else "")
             for s in shown if time.strftime("%Y%m%d", time.localtime(s["at"])) == today][-5:]
 
-def put_on_hud(show, minutes=5, again=False):
-    # Shows it on the HUD (opens the HUD if needed); it goes away by itself after a while
+def put_on_hud(show, minutes=5, again=False, open_it=True):
+    # Shows it on the HUD; it goes away by itself after a while.
+    # open_it=False just puts it there (for a grammar fix: the floating reactor already shows it with
+    # Copy / Replace, so throwing the whole HUD over his work was in the way)
     import hud
     if not again:
         remember_shown(show)
     show["id"] = int(time.time() * 1000)
     state.showcase = show
     threading.Thread(target=hide_later, args=(show["id"], minutes * 60), daemon=True).start()
-    hud.open_hud()
+    if open_it:
+        hud.open_hud()
 
 def shop_search(name, topic=""):
     # Amazon/Flipkart search pages for a product (search pages always work, even if the AI's name is a bit off)

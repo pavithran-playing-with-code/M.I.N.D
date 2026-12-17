@@ -806,7 +806,11 @@ def transcribe_offline(sound):
 # Only the quick "lite" models: gemini-3.5-flash kept taking longer than its own deadline, and
 # each model that gives up costs GEMINI_WAIT seconds before the next one is tried.
 GEMINI_EARS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
-GEMINI_WAIT = 10000  # milliseconds. Google refuses anything under 10 s ("deadline is too short")
+# Normally it answers in 1.4-1.8 s, but on a busy laptop or a slow connection 10 s was not enough and
+# BOTH models timed out, so the garbage Whisper gave was kept (seen 2026-12-16). 20 s each, and
+# GEMINI_ALL caps the whole thing, so two slow models can't make him wait 40 s for one sentence.
+GEMINI_WAIT = 20000  # milliseconds for one model. Google refuses anything under 10 s ("deadline is too short")
+GEMINI_ALL = 25      # seconds for the whole fallback, however many models it gets through
 WRITE_IT_DOWN = """Write down exactly what is said in this recording, word for word, in the language it was
 spoken (Tamil in Tamil letters, English in English). Just the words: no explanation, no quotes, no
 translation. If nothing is clearly said, reply with nothing at all."""
@@ -830,7 +834,10 @@ def transcribe_gemini(sound, why="Groq's free hearing is spent for today"):
         client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"),
                               http_options=types.HttpOptions(timeout=GEMINI_WAIT))
         part = types.Part.from_bytes(data=as_wav(sound), mime_type="audio/wav")
+        give_up_at = time.time() + GEMINI_ALL
         for model in GEMINI_EARS:
+            if time.time() > give_up_at:
+                break
             try:
                 reply = client.models.generate_content(model=model, contents=[part, WRITE_IT_DOWN])
                 words = (reply.text or "").strip()

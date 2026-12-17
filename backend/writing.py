@@ -129,7 +129,7 @@ def fix_grammar(text="", replace=False):
     fixed, changes = result
     pc.set_clipboard(fixed)
     showcase.put_on_hud({"kind": "grammar", "title": "Grammar check", "cards": [], "info": {},
-                         "original": text, "fixed": fixed, "changes": changes}, minutes=10)
+                         "original": text, "fixed": fixed, "changes": changes}, minutes=10, open_it=False)
     if changes:
         remember_mistakes(changes)
     can_replace = bool(changes) and source in ("selection", "box") and bool(hwnd)
@@ -142,7 +142,7 @@ def fix_grammar(text="", replace=False):
     if replace in (True, "true", "yes") and REPLACE_WORDS.search(state.last_user_text or "") and can_replace:
         return replace_now()
     notes = "; ".join(f"'{c.get('from')}' -> '{c.get('to')}' ({c.get('why')})" for c in changes)
-    return (f"Fixed {len(changes)} thing(s); the corrected text is copied, on the HUD and the floating reactor. "
+    return (f"Fixed {len(changes)} thing(s); the corrected text is copied and on the floating reactor. "
             f"Corrected: {fixed[:500]} Changes: {notes}")
 
 # ---------- Replacing your text with the fix ----------

@@ -2110,3 +2110,10 @@ button.cc-row:active { background: rgba(255, 255, 255, 0.1); }
 .gd-tour { margin: 0 0 8px; width: 100%; padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 14px; cursor: pointer;
   background: rgba(var(--cyan-rgb), 0.14); border: 1px solid rgba(var(--cyan-rgb), 0.5); color: #dff7ff; }
 .gd-tour:hover { background: rgba(var(--cyan-rgb), 0.26); }
+
+/* Mind's own voice volume: a small slider in the Conversation head */
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vv { display: flex; align-items: center; gap: 7px; letter-spacing: 0; cursor: default; }
+.vv button { background: none; border: none; padding: 0; color: var(--cyan); cursor: pointer; display: flex; opacity: 0.85; }
+.vv input[type="range"] { width: 86px; height: 3px; accent-color: var(--cyan); cursor: pointer; }
+.vv b { min-width: 26px; text-align: right; font-size: 10px; font-weight: 500; color: var(--cyan); opacity: 0.8; }

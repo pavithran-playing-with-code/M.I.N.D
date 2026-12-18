@@ -1372,7 +1372,17 @@ function fling(speed) {
   }
   flinging = requestAnimationFrame(step)
 }
+// "⇧ Select to": tap where the text starts, scroll as far as you like, press ⇧ Select to, tap where it ends.
+// The laptop gets a Shift+click, so everything between is selected (a hold-and-drag can't scroll the page).
+let shiftNext = false
+function armShift(on) {
+  shiftNext = on
+  const b = document.querySelector('#keys button[data-shift]')
+  if (b) { b.style.borderColor = on ? 'var(--cyan)' : ''; b.style.color = on ? 'var(--cyan)' : '' }
+  if (on) toast('Now tap where the selection should end')
+}
 function click(p, kind) {
+  if (shiftNext && kind === 'click') { kind = 'shift'; armShift(false) }
   known = ''  // (the window will change: get the next picture at once)
   send('tap', { handle: current.handle, x: p.x, y: p.y, kind }).catch((e) => say(e.message))
 }
@@ -1382,9 +1392,10 @@ function click(p, kind) {
 const KEYS = [['Enter', 'enter'], ['⌫', 'backspace'], ['Esc', 'esc'], ['Tab', 'tab'],
   ['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right'],
   ['Copy', 'ctrl+c'], ['Paste', 'ctrl+v'], ['Undo', 'ctrl+z'], ['All', 'ctrl+a'],
-  ['Save', 'ctrl+s'], ['New tab', 'ctrl+t'], ['PgUp', 'pageup'], ['PgDn', 'pagedown']]
+  ['Save', 'ctrl+s'], ['⇧ Select to', 'shift-tap'], ['PgUp', 'pageup'], ['PgDn', 'pagedown']]
 $('keys').replaceChildren(...KEYS.map(([label, keys]) => {
   const b = document.createElement('button'); b.textContent = label
+  if (keys === 'shift-tap') { b.dataset.shift = '1'; b.onclick = () => armShift(!shiftNext); return b }
   b.onclick = () => { known = ''; send('keys', { handle: current.handle, keys }).catch((e) => say(e.message)) }
   return b
 }))
@@ -1689,7 +1700,7 @@ const HELP = {
   mail: ['Mail', '<p>All your Gmail accounts together. <i>Important</i> / <i>Unread</i> / <i>Inbox</i> / <i>Spam</i> / <i>Sent</i> at the top, or search anything (from:penny, invoice).</p><p>Tap a mail to read it (that marks it read). <i>↩ Reply</i>, <i>Unread</i>, <i>🗑</i> (moves it to Trash; undo in Gmail for 30 days). <i>✏</i> writes a new mail: <i>Send</i> sends it, <i>Save draft</i> keeps it in Gmail Drafts.</p><p>Open it from the <i>📧 Mail</i> button in the Mind tab (the number = unread important mails). Or just ask Mind: "any important mails?", "reply to the second one".</p>'],
   remote: ['Remote', '<p>Your phone is the laptop\'s touchpad and keyboard.</p><p><i>Pad</i>: slide to move, tap to click, two fingers to right-click (tap) or scroll (slide), tap then touch again and slide to drag. The strip on the right scrolls too. Hold <i>Left click</i> with one thumb and slide with the other to drag.</p><p><i>Bottom bar</i>: ⏮ ⏯ ⏭ songs, 🔉 🔊 volume, <i>📸</i> takes a screenshot and copies it on the laptop, <i>📋</i> pastes (Ctrl+V) on the laptop: so 📸 then 📋 puts your screen into the chat you have open. <i>⌨</i> opens the keyboard and shortcut keys (Slideshow = F5, for PowerPoint).</p><p>Pointer speed is in <i>Controls</i>.</p>'],
   windows: ['Windows', '<p>Every window open on your laptop. Tap one to see it <i>live</i> and use it with your fingers.</p><p><b>Open:</b> type an app (WhatsApp, Notepad) or a website (youtube.com) at the top and tap ➤. <i>＋ Tab</i> = a new Chrome tab.</p><p><b>Close:</b> ✕ on a window closes it (asks first). Chrome windows list their tabs underneath: tap a tab to see it, ✕ to close it.</p><p>Tip: the picture refreshes by itself; the list too.</p>'],
-  view: ['Using a laptop window', '<p><i>Tap</i> = click · <i>Tap twice</i> = double-click · <i>Hold</i> = right-click · <i>Drag</i> = scroll.</p><p><b>Select text:</b> hold until the phone buzzes, then drag over the words (double-tap selects one word). Then <i>Copy</i>, tap where it should go, <i>Paste</i>. <i>⌫</i> deletes the selection.</p><p>The keys below press Enter, Copy, Paste and more on the laptop. <i>Type into this window</i> types your text there.</p><p>⤢ zooms in (drag sideways to move around). ⟳ turns the phone sideways.</p>'],
+  view: ['Using a laptop window', '<p><i>Tap</i> = click · <i>Tap twice</i> = double-click · <i>Hold</i> = right-click · <i>Drag</i> = scroll.</p><p><b>Select text:</b> hold until the phone buzzes, then drag over the words (double-tap selects one word). Then <i>Copy</i>, tap where it should go, <i>Paste</i>. <i>⌫</i> deletes the selection.</p><p><b>Select a lot:</b> tap where it starts, scroll down, press <i>⇧ Select to</i>, then tap where it ends.</p><p>The keys below press Enter, Copy, Paste and more on the laptop. <i>Type into this window</i> types your text there.</p><p>⤢ zooms in (drag sideways to move around). ⟳ turns the phone sideways.</p>'],
   talk: ['Mind', '<p>Talk to M.I.N.D: type, or <i>hold 🎙</i> and speak. It is the same M.I.N.D as on the laptop ("lock my laptop", "play lofi", "is Claude done?").</p><p><i>📧 Mail</i> opens your Gmail (all accounts). <i>📷</i> sends a photo with your question. <i>💡</i> shows things you can say (tap one to try it).</p><p>The cards are your <i>inbox</i>: screenshots, files and texts the laptop sent you. They are pictures from that moment, not live. Tap <i>✕</i> to remove one.</p>'],
   laptop: ['Laptop', '<p><i>Top boxes</i>: battery, CPU, RAM and what is open on the laptop, live.</p><p><i>Quick actions</i>: screen off, lock. Music, volume and screenshots are in <i>Remote</i>.</p><p><i>Clipboard</i>: type or paste here, tap <i>Send to laptop</i>, then press Ctrl+V on the laptop. Copy on the laptop (Ctrl+C), tap <i>Get laptop\'s</i>, and it is copied on your phone.</p><p><i>Get from laptop</i>: search any file by name, see Recent ones, or Browse your folders. Tap a file to download it (any size, even movies) or play/view it right here.</p><p><i>Send to laptop</i>: pick photos or files; they go to Downloads › From M.I.N.D.</p><p>Also: <i>Share</i> from any app → M.I.N.D.</p>'],
   controls: ['Controls', '<p>Notifications for this phone, forgetting this phone, and all of M.I.N.D\'s settings (the same as the laptop\'s Control Center).</p>'],

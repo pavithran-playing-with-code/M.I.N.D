@@ -605,6 +605,37 @@ def app_trouble(problem):
     brain.history.append({"role": "assistant", "content": line})  # so "yes, restart it" makes sense
     brain.save_history()
 
+def copy(what="last_answer", words="", text="", project=""):
+    # The copy tool. A chat's last answer is taken from wherever that chat really is: a Claude Code chat in
+    # VS Code has no "Copy" button to press, so its whole answer is read from Claude Code's own file.
+    # (2026-12-18: "copy the dchat response" looked for a Copy button twice and gave up.)
+    def from_claude_code(name):
+        reply, real = watcher.last_reply_of(name)
+        if not reply:
+            return ""
+        pc.set_clipboard(reply)
+        return f"Copied Claude Code's whole last answer in {real} ({len(reply)} characters): {reply[:150]}"
+    if str(project).strip() and what in ("", "last_answer"):
+        return from_claude_code(str(project)) or (
+            f"No Claude Code answer found for '{project}' (only chats of the last {watcher.RECENT_HOURS} hours "
+            "count). Nothing was copied. Ask which chat they meant.")
+    result = pc.copy(what or "last_answer", words, text)
+    if result.startswith("No 'Copy' button"):
+        # No button on screen: was it a Claude Code chat they meant? The VS Code window in front, or a
+        # project named in their own words.
+        said = (state.last_user_text or "").lower()
+        hwnd = pc.target_window()
+        title = pc.win32gui.GetWindowText(hwnd).lower() if hwnd else ""
+        names = {s["project"] for s in watcher.claude_code_sessions() if s.get("project")}
+        named = [n for n in names if re.search(r"(?<!\w)" + re.escape(n.lower()) + r"(?!\w)", said)]
+        if not named and title.endswith("visual studio code"):
+            named = [n for n in names if n.lower() in title]
+        if len(named) == 1:
+            return from_claude_code(named[0]) or result
+        if len(named) > 1:
+            return "Which Claude Code chat: " + ", ".join(sorted(named)) + "? Nothing was copied yet."
+    return result
+
 def paste(where=""):
     # Paste into an app; if it isn't open yet but is installed (Notepad...), open it first
     if where and not pc.find_windows(where) and find_app(where):
@@ -1305,8 +1336,10 @@ TOOLS = [
     tool("scroll", "Scroll the window they use. YouTube: row = next row, page = next unseen videos (default). Tell "
          "them briefly what's now in view.", [],
          direction=text("", ["down", "up", "top", "bottom"]), amount=text("", ["row", "page", "little", "lot"])),
-    tool("copy", "Copy: last_answer (Claude/ChatGPT's), words (screen text with them), link, selection, text.",
-         [], what=text("", ["last_answer", "words", "link", "selection", "text"]), words=text(""), text=text("")),
+    tool("copy", "Copy: last_answer (a chat's whole last reply; a Claude Code chat in VS Code: give project, "
+         "e.g. 'copy myshop's response'), words (screen text with them), link, selection, text.",
+         [], what=text("", ["last_answer", "words", "link", "selection", "text"]), words=text(""), text=text(""),
+         project=text("")),
     tool("paste", "Paste the clipboard into an app/window/tab by name (opens the app if needed) or the one in "
          "front (WhatsApp: whatsapp_chat paste_copied). Sends only if asked.",
          [], where=text("")),
@@ -1436,7 +1469,7 @@ FUNCTIONS = {
     "fix_app": fix_app, "find_files": pc.find_files, "open_file": pc.open_file,
     "send_file_to_phone": phone.send_file_to_phone,
     "screen_items": pc.screen_items, "click": pc.click, "scroll": pc.scroll,
-    "copy": pc.copy, "paste": paste, "voice_lock": voice_lock, "whatsapp_call": whatsapp_call,
+    "copy": copy, "paste": paste, "voice_lock": voice_lock, "whatsapp_call": whatsapp_call,
     "type_into": type_into, "read_screen": pc.read_screen, "prompt_status": watcher.prompt_status, "send_to_claude_code": watcher.to_claude_code, "follow_chat": chores.follow_chat, "answer_questions": chores.answer_questions, "screenshot_to_chat": chores.screenshot_to_chat, "mind_extension": mind_extension,
 }
 

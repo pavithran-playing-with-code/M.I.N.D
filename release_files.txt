@@ -88,8 +88,8 @@ backend/workspace.py
 backend/writing.py
 desktop/main.cjs
 desktop/preload.cjs
-dist/assets/index-BeQPD9kY.js
-dist/assets/index-BzDiUdts.css
+dist/assets/index-Bb2JkvIB.js
+dist/assets/index-CUemGral.css
 dist/favicon.png
 dist/index.html
 eslint.config.js
@@ -129,6 +129,7 @@ src/components/Showcase.jsx
 src/components/SysMap.jsx
 src/components/Tour.jsx
 src/components/TypingTrainer.jsx
+src/components/VoiceVolume.jsx
 src/components/Vortex.jsx
 src/components/Widget.jsx
 src/components/WorldClock.jsx

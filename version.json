@@ -1,5 +1,5 @@
 {
-  "version": 49,
-  "date": "2026-12-17",
-  "notes": "Safer: when you talk to Mind on the laptop and the phone at the same time, each talk only acts on its own words, so a 'send it' on one can never make the other send or delete something."
+  "version": 50,
+  "date": "2026-12-18",
+  "notes": "Reactor hover: a volume slider for each app that's playing, plus CPU, memory and live internet use. Faster phone notifications and the real delay in the log. Copy a Claude Code chat's answer. Mind's own voice volume."
 }

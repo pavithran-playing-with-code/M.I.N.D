@@ -204,3 +204,79 @@ def peak_meter():
     devices = comtypes.CoCreateInstance(SPEAKERS, IMMDeviceEnumerator, CLSCTX_ALL)
     speaker = devices.GetDefaultAudioEndpoint(0, 1)
     return speaker.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None).QueryInterface(IAudioMeterInformation)
+
+APP_NAMES = {"chrome": "Chrome", "msedge": "Edge", "firefox": "Firefox", "spotify": "Spotify", "vlc": "VLC",
+             "whatsapp": "WhatsApp", "whatsapp.root": "WhatsApp", "zoom": "Zoom", "ms-teams": "Teams",
+             "code": "VS Code", "brave": "Brave", "wmplayer": "Media Player", "microsoft.media.player": "Media Player",
+             "discord": "Discord", "telegram": "Telegram"}
+NOT_AN_APP = ("mind-live", "audiodg", "")  # M.I.N.D's own voice (it has its own slider) and Windows' sound engine
+
+def app_volumes(keep=()):
+    # Every app with sound open right now, like the phone's separate volume sliders:
+    # [(process name, name to show, volume 0-100, making sound now?)], loudest-in-use first, at most 4.
+    # keep: process names that stay listed even when they went quiet (so a row doesn't vanish while you look).
+    import os
+    apps = {}
+    try:
+        for session, key, name, sounding in sessions():
+            if name.removesuffix(".exe") in NOT_AN_APP:
+                continue
+            if name.startswith("python") and session.QueryInterface(IAudioSessionControl2).GetProcessId() == os.getpid():
+                continue  # (M.I.N.D's backup voice)
+            if not (sounding or session.GetState() == 1 or name in keep):  # 1 = its sound is open
+                continue
+            level = round(session.QueryInterface(ISimpleAudioVolume).GetMasterVolume() * 100)
+            was = apps.get(name)
+            apps[name] = (max(level, was[0]) if was else level, sounding or bool(was and was[1]))
+    except Exception as e:
+        print("Couldn't read the apps' volumes:", str(e)[:100])
+    def shown(name):
+        plain = name.removesuffix(".exe")
+        return APP_NAMES.get(plain, plain[:1].upper() + plain[1:])
+    found = [(name, shown(name), level, sounding) for name, (level, sounding) in apps.items()]
+    found.sort(key=lambda a: (not a[3], a[1].lower()))
+    return found[:4]
+
+def set_app_volume(name, percent):
+    # One app's own volume (all its sound sessions), nothing else changes. Returns how many were set.
+    share, done = max(0.0, min(1.0, percent / 100)), 0
+    try:
+        for session, key, app, sounding in sessions():
+            if app == name:
+                session.QueryInterface(ISimpleAudioVolume).SetMasterVolume(share, None)
+                ducked.pop(key, None)  # (you set it yourself: the "music back up" step must not undo it)
+                done += 1
+    except Exception as e:
+        print("Couldn't set that app's volume:", str(e)[:100])
+    return done
+
+def set_voice_volume(percent):
+    # How loud M.I.N.D's OWN voice is (its Live voice plays through its hidden Chrome, the backup voice through
+    # M.I.N.D's own program), as a share of the laptop's volume. Music and everything else stay as they are.
+    # Returns how many of its sound sessions were set (0 = it hasn't made a sound yet).
+    import os
+    share, done = max(0.0, min(1.0, percent / 100)), 0
+    try:
+        for session, key, name, sounding in sessions():
+            mine = name == "mind-live"
+            if not mine and name.startswith("python"):
+                mine = session.QueryInterface(IAudioSessionControl2).GetProcessId() == os.getpid()
+            if mine:
+                session.QueryInterface(ISimpleAudioVolume).SetMasterVolume(share, None)
+                done += 1
+    except Exception as e:
+        print("Couldn't set Mind's voice volume:", e)
+    return done
+
+def keep_voice_volume():
+    # The chosen level is put on Mind's own sound again every 1.5 s (looking costs ~0.01 s): a sound session only
+    # exists once that program has made a sound, the Live browser can be reopened, and the system remembers an
+    # old level for a session that comes back.
+    import time
+    from memory import profile
+    while True:
+        try:
+            set_voice_volume(int(profile.get("voice_volume", 100)))
+        except Exception as e:
+            print("Mind's voice volume keeper:", e)
+        time.sleep(1.5)

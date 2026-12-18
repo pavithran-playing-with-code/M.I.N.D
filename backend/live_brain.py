@@ -878,7 +878,7 @@ class Page:
             return
         if not self.mind_line:
             you = ears_fix("".join(self.heard).strip())
-            if you and not self.you_shown:
+            if you and not self.you_shown and not getattr(self, "locked", False):
                 state.add_message("you", you)
                 self.you_shown = True
             self.mind_line = state.add_message("mind", "".join(self.said).strip())
@@ -908,6 +908,19 @@ class Page:
         # A turn is over: show it in the HUD chat / floating reactor, and keep it in the diary.
         # A "not for me" turn (family, TV) is forgotten: not shown, not saved anywhere.
         you, mind = ears_fix("".join(self.heard).strip()), "".join(self.said).strip()
+        # (placeholders can arrive in pieces, "<no" + " speech>", and junk like "$$\\operatorname$$" isn't a reply)
+        mind = re.sub(r"<[^>]*>|\{[^}]*\}", "", mind).strip()
+        if mind and not re.search(r"[^\W\d_]{2}", re.sub(r"\\\w+", "", mind)):
+            if self.mind_line:
+                state.remove_message(self.mind_line)
+                self.mind_line = None
+            mind = ""
+        if you and getattr(self, "locked", False) and not self.you_shown:
+            # An announcement nobody has answered as the owner yet (no typed words, no matched voice): what the
+            # mic heard meanwhile is the room, not them. Not shown, not kept. (2026-12-18: Tamil room talk sat
+            # in the chat as "You" beside "Claude is done".)
+            print("(Heard talk during an announcement: not shown, not kept)")
+            you = ""
         if self.quiet:
             # (stays muted until someone speaks again: Google ends the tool's turn first, then may add
             # a little turn of its own, which once came out as "N/A")

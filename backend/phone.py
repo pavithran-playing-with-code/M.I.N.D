@@ -302,7 +302,10 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) =>
 self.addEventListener('push', (e) => {
   let note = { title: 'M.I.N.D', body: '' }
   try { note = e.data.json() } catch (err) { note.body = e.data ? e.data.text() : '' }
-  e.waitUntil(self.registration.showNotification(note.title || 'M.I.N.D', { body: note.body, icon: '/phone/icon-v2.png', badge: '/phone/icon-v2.png', tag: 'mind-' + Date.now(), vibrate: [200, 100, 200], timestamp: Date.now() }))
+  const shown = self.registration.showNotification(note.title || 'M.I.N.D', { body: note.body, icon: '/phone/icon-v2.png', badge: '/phone/icon-v2.png', tag: 'mind-' + Date.now(), vibrate: [200, 100, 200], timestamp: Date.now() })
+  // Tells the laptop it arrived (after showing it, never before), so its log has the REAL time each one took
+  const seen = note.id ? fetch('/phone/api/push_seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: note.id }) }).catch(() => {}) : null
+  e.waitUntil(Promise.all([shown, seen]))
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
@@ -885,7 +888,7 @@ class Tap(BaseModel):
     handle: int
     x: float
     y: float
-    kind: str = "click"  # click / double / right
+    kind: str = "click"  # click / double / right / shift (Shift+click: selects from the last click to here)
 
 MOUSE = {"left": (0x0002, 0x0004), "right": (0x0008, 0x0010)}
 
@@ -898,11 +901,17 @@ def tap(touch: Tap, x_mind_key: str = Header("")):
           f"{win32gui.GetForegroundWindow() == touch.handle})")  # (so a tap that did nothing can be traced)
     user32.SetCursorPos(*point)
     down, up = MOUSE["right" if touch.kind == "right" else "left"]
-    for _ in range(2 if touch.kind == "double" else 1):
-        user32.mouse_event(down, 0, 0, 0, 0)
-        user32.mouse_event(up, 0, 0, 0, 0)
-        time.sleep(0.05)
-    return {"ok": True, "typing": touch.kind != "right" and text_box_focused()}
+    if touch.kind == "shift":
+        user32.keybd_event(0x10, 0, 0, 0)  # Shift held for this one click
+    try:
+        for _ in range(2 if touch.kind == "double" else 1):
+            user32.mouse_event(down, 0, 0, 0, 0)
+            user32.mouse_event(up, 0, 0, 0, 0)
+            time.sleep(0.05)
+    finally:
+        if touch.kind == "shift":
+            user32.keybd_event(0x10, 0, 2, 0)  # (always let go: a stuck Shift would wreck their typing)
+    return {"ok": True, "typing": touch.kind not in ("right", "shift") and text_box_focused()}
 
 class Drag(BaseModel):
     handle: int
@@ -1198,16 +1207,42 @@ def push_one(sub, title, text):
     # Sends one notification; returns "" if the push service accepted it, else why not
     from pywebpush import webpush, WebPushException
     push_keys()
-    try:
-        webpush(sub, json.dumps({"title": title, "body": text[:400]}), vapid_private_key=PUSH_KEY,
-                vapid_claims={"sub": "mailto:mind@localhost.invalid"}, ttl=86400, timeout=10,  # (kept a day: a phone off/dozing gets it later)
-                headers={"Urgency": "high"})  # (normal urgency: Android holds it while the phone dozes = late)
-        return ""
-    except WebPushException as e:
-        code = e.response.status_code if e.response is not None else ""
-        return f"push service said {code}: {str(e)[:120]}"
-    except Exception as e:
-        return str(e)[:150]
+    # id: the phone sends it back the moment it shows the notification (push_seen), so the log has the real delay
+    note = secrets.token_hex(8)
+    sent[note] = (time.time(), title)
+    for old in list(sent)[:-SENT_KEEP]:
+        sent.pop(old, None)
+    problem = ""
+    for attempt in range(2):  # (a dropped or stuck connection: once more right away, not 30 s later)
+        try:
+            webpush(sub, json.dumps({"title": title, "body": text[:400], "id": note}), vapid_private_key=PUSH_KEY,
+                    vapid_claims={"sub": "mailto:mind@localhost.invalid"}, ttl=86400, timeout=6,  # (kept a day: a phone off/dozing gets it later)
+                    headers={"Urgency": "high"})  # (normal urgency: Android holds it while the phone dozes = late)
+            return ""
+        except WebPushException as e:
+            code = e.response.status_code if e.response is not None else ""
+            return f"push service said {code}: {str(e)[:120]}"  # (the service answered no: asking again won't help)
+        except Exception as e:
+            problem = str(e)[:150]
+    return problem
+
+SENT_KEEP = 60
+sent = {}  # {id: (sent at, title)} of the last notifications, until the phone says it showed them
+
+class Seen(BaseModel):
+    id: str = ""
+
+@app.post("/phone/api/push_seen")
+def push_seen(seen: Seen):
+    # No key needed: the phone's background helper has none, and an id nobody was sent does nothing
+    was = sent.pop(seen.id, None)
+    if was:
+        took = time.time() - was[0]
+        late = "  <-- LATE: held back on the phone's side" if took > LATE_SECONDS else ""
+        print(f"(Phone showed it {took:.0f} s after it was sent: {was[1]}){late}")
+    return {"ok": True}
+
+LATE_SECONDS = 20
 
 @app.post("/phone/api/push_unsubscribe")
 def push_unsubscribe(x_mind_key: str = Header("")):
@@ -1253,7 +1288,7 @@ def deliver(jobs):
                 if not waiting:
                     print("Couldn't notify the phone (will try again):", problem[:120])
                 waiting.append((first, owner, title, text))
-                threading.Timer(30, retry_waiting).start()
+                threading.Timer(10 if time.time() - first < 60 else 30, retry_waiting).start()  # (quick at first)
             else:
                 print("Gave up on a phone notification:", title)
     if gone:

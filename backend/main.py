@@ -652,6 +652,7 @@ notes.keep_checking()  # notes with a time remind you; old undone ones get one g
 import gmail
 gmail.start()  # new important Gmail said out loud (gmail.py; needs GMAIL_* in .env)
 import updater
+threading.Thread(target=audio.keep_voice_volume, daemon=True).start()  # "Mind's voice volume" stays as chosen
 threading.Thread(target=updater.keep_checking, daemon=True).start()  # friends: "a new version is ready" (daily)
 notices.start()  # app notifications (WhatsApp, Gmail...) said out loud
 if server.hud_ready():

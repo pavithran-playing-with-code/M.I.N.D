@@ -53,6 +53,10 @@ GROUPS = [
         choice("reactor_controls_delay", "Show them after", "0.25", [("0.25", "A moment"), ("0.6", "Half a second"), ("1.2", "A second")]),
         toggle("reactor_controls_brightness", "Brightness slider in them"),
         toggle("reactor_controls_mic", "Mic button in them"),
+        toggle("reactor_controls_voice", "Mind's voice slider in them", hint="Only Mind's own voice, not the music"),
+        toggle("reactor_controls_apps", "Each app's own volume in them", hint="A slider per app that's playing: Chrome, Spotify, a game..."),
+        toggle("reactor_controls_health", "Laptop health in them", hint="Processor, memory and internet in use, live"),
+        toggle("reactor_controls_replies", "My last 3 replies in them", hint="What Mind said last, to read again"),
     ]),
     ("Listening", [
         toggle("mic", "Microphone", hint="Off = offline, same as double-tapping the core"),
@@ -67,6 +71,8 @@ GROUPS = [
         words("wake_word", "Extra wake phrase", hint="Two words or more. Hey Mind always works"),
     ]),
     ("Voice and brain", [
+        amount("voice_volume", "Mind's voice volume", 100, 0, 100,
+               hint="Only Mind's own voice. Music and other apps stay as loud as they are"),
         choice("live_voice", "Live voice", "Charon", [("Charon", "Charon (deep)"), ("Puck", "Puck (lively)"),
                                                       ("Fenrir", "Fenrir (strong)"), ("Orus", "Orus (firm)"),
                                                       ("Kore", "Kore (female)"), ("Aoede", "Aoede (female)")]),
@@ -124,7 +130,7 @@ GROUPS = [
     ]),
 ]
 EVERY = {s["key"]: s for _, group in GROUPS for s in group}
-LOOK = ("aura", "motion", "theme", "text_size", "clock_24", "clock_seconds", "grid_size", "show_grid")  # what the HUD itself needs to draw
+LOOK = ("aura", "motion", "theme", "text_size", "clock_24", "clock_seconds", "grid_size", "show_grid", "voice_volume")  # what the HUD itself needs to draw
 # Switches that show or hide widgets (their state lives in the layout, workspace.py)
 WIDGET_SWITCHES = {"hud_info": workspace.INFO_CARDS, "card_weather": ["weather"], "card_internet": ["internet"], "card_laptop": ["laptop"],
                    "card_limits": ["limits"], "hud_chat": ["chat"], "show_clock": ["clock"], "show_brand": ["brand"], "show_windows": ["windows"]}
@@ -223,6 +229,11 @@ def apply(key, value):
     elif key == "reactor_size":
         import floating
         floating.set_size(value)
+    elif key == "voice_volume":
+        profile[key] = value
+        import audio
+        import threading
+        threading.Thread(target=audio.set_voice_volume, args=(value,), daemon=True).start()  # (now, not at the next check)
     elif key == "phone_pairing":
         import time
         profile[key] = value

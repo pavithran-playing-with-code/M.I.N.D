@@ -152,3 +152,31 @@ class NoMeter:
 
 def peak_meter():
     return NoMeter()
+
+def app_volumes(keep=()):
+    return []  # (the reactor's hover card isn't on Linux yet)
+
+def set_app_volume(name, percent):
+    return 0
+
+def set_voice_volume(percent):
+    # How loud Mind's OWN voice is (its Live browser, and its own player), not the music
+    done = 0
+    for stream, key, name, sounding in sessions():
+        if stream["mind"]:
+            pactl("set-sink-input-volume", key, f"{max(0, min(100, int(percent)))}%")
+            done += 1
+    return done
+
+def keep_voice_volume():
+    # The chosen level is put on Mind's own sound again every 1.5 s (looking costs ~0.01 s): a sound session only
+    # exists once that program has made a sound, the Live browser can be reopened, and the system remembers an
+    # old level for a session that comes back.
+    import time
+    from memory import profile
+    while True:
+        try:
+            set_voice_volume(int(profile.get("voice_volume", 100)))
+        except Exception as e:
+            print("Mind's voice volume keeper:", e)
+        time.sleep(1.5)

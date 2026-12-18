@@ -284,17 +284,59 @@ class Painter:
         k = 2
         u = s * k
         two_rows = v.get("bright") is not None and settings.on("reactor_controls_brightness")
+        voice_row = v.get("voice") is not None and settings.on("reactor_controls_voice")
         mic_shown = settings.on("reactor_controls_mic")
-        pw, ph, gap = (200 if mic_shown else 170) * s, (74 if two_rows else 44) * s, 8 * s
-        w, h = int(max(pw, r)), int(ph + gap + r)
-        px, py = (w - pw) / 2, (0 if up else r + gap)
-        rx, ry = (w - r) / 2, (ph + gap if up else 0)
+        apps = [a for a in (v.get("apps") or []) if v.get("app:" + a[0]) is not None] if settings.on("reactor_controls_apps") else []
+        rows = 1 + bool(two_rows) + bool(voice_row) + len(apps)
+        health = v.get("cpu") is not None and settings.on("reactor_controls_health")
+        pw, ph, gap = (200 if mic_shown else 170) * s, (44 + 30 * (rows - 1) + (5 if apps else 0)) * s, 8 * s
+        controls_h = ph  # (the sliders' part: the mic button stays in its middle)
+        if health:
+            ph += 33 * s
         cyan, gold, grey, white = (40, 210, 255), (255, 196, 70), (120, 130, 140), (230, 246, 255)
+        violet, green = (176, 150, 255), (96, 232, 160)
+        # The last three replies (newest at the bottom), two lines each at most: a panel past the controls
+        k = 2
+        tw, said = 250 * s, []
+        if settings.on("reactor_controls_replies"):
+            for m in [m for m in state.messages if m.get("who") == "mind" and (m.get("text") or "").strip()][-3:]:
+                words = " ".join(m["text"].split())
+                f_said = font(int(10 * s * k), has_tamil(words))
+                said.append((f_said, wrap(words, f_said, (tw - 22 * s) * k, 2)))
+        line_h = 13 * s
+        th = (sum(len(lines) for _, lines in said) * line_h + (len(said) - 1) * 7 * s + 14 * s) if said else 0
+        w = int(max(pw, r, tw if said else 0))
+        h = int(ph + gap + r + (th + gap if said else 0))
+        if up:
+            ty, py = 0, (th + gap if said else 0)
+            ry = py + ph + gap
+        else:
+            ry, py = 0, r + gap
+            ty = py + ph + gap
+        px, tx = (w - pw) / 2, (w - tw) / 2
+        # (the picture is pinned on the reactor: near a screen edge it slides sideways so nothing is cut off)
+        rx = (w - r) / 2
+        left_edge, right_edge = getattr(self, "screen_x", (None, None))
+        if left_edge is not None:
+            reactor_left = reactor_place(self)[0]
+            rx = max(0, min(w - r, min(max(rx, reactor_left + w - right_edge), reactor_left - left_edge)))
         glow = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
         img = Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0))
         g, d = ImageDraw.Draw(glow), ImageDraw.Draw(img)
         d.rounded_rectangle([px * k, py * k, (px + pw) * k - 1, (py + ph) * k - 1], radius=14 * u,
                             fill=(6, 16, 24, 220), outline=cyan + (40,), width=max(1, int(u)))
+        if said:
+            d.rounded_rectangle([tx * k, ty * k, (tx + tw) * k - 1, (ty + th) * k - 1], radius=10 * u,
+                                fill=(6, 16, 24, 228), outline=cyan + (40,), width=max(1, int(u)))
+            y_text = (ty + 7 * s) * k
+            for n, (f_said, lines) in enumerate(said):
+                newest = n == len(said) - 1
+                d.ellipse([(tx + 7 * s) * k, y_text + 4.5 * s * k, (tx + 10 * s) * k, y_text + 7.5 * s * k],
+                          fill=cyan + ((255,) if newest else (110,)))
+                for line in lines:
+                    d.text(((tx + 15 * s) * k, y_text), line, font=f_said, fill=white + ((255,) if newest else (165,)))
+                    y_text += line_h * k
+                y_text += 7 * s * k
         f_num = font(int(11 * u))
         cells, buttons = [], []
         muted = v.get("muted")
@@ -349,10 +391,79 @@ class Painter:
             d.text((number_x, y - 7 * u), str(bright), font=f_num, fill=white + (255,))
             cells.append(("bright", x0 / k - 6 * s, base / k - 20 * s, x1 / k + 6 * s, base / k + 3 * s, "across"))
 
+        # Mind's own voice (not the music): a violet ramp, lit up to its level
+        if voice_row:
+            y = (py + (54 + 30 * bool(two_rows)) * s) * k
+            voice = v.get("voice") or 0
+            f_m = font(int(11 * u))
+            d.text(((px + 15 * s) * k - f_m.getlength("M") / 2, y - 7 * u), "M", font=f_m, fill=violet + (255,))
+            base = y + 7 * u
+            for n in range(bars):
+                x = x0 + n * step
+                tall = (4 + 10 * n / (bars - 1)) * u
+                lit = n / (bars - 1) * 100 <= voice and voice > 0
+                bar = [x - 1.9 * u, base - tall, x + 1.9 * u, base]
+                d.rounded_rectangle(bar, radius=1.9 * u, fill=violet + ((255,) if lit else (40,)))
+                if lit:
+                    g.rounded_rectangle(bar, radius=1.9 * u, fill=violet + (140,))
+            d.text((number_x, y - 7 * u), str(voice), font=f_num, fill=white + (255,))
+            cells.append(("voice", x0 / k - 6 * s, base / k - 20 * s, x1 / k + 6 * s, base / k + 3 * s, "across"))
+
+        # One row per app that has sound open (like a phone's separate sliders): its name, then its own volume
+        row = 1 + bool(two_rows) + bool(voice_row)
+        f_app = font(int(8 * u))
+        for process, shown, level, sounding in apps:
+            y = (py + (24 + 30 * row) * s) * k
+            row += 1
+            level = v.get("app:" + process) or 0
+            shade = green if sounding else grey
+            d.ellipse([(px + 15 * s) * k - 2.6 * u, y - 2.6 * u, (px + 15 * s) * k + 2.6 * u, y + 2.6 * u],
+                      fill=shade + (255,))  # (green dot = playing now, grey = open but quiet)
+            d.text((x0 - 1.9 * u, y - 14 * u), shown[:16], font=f_app, fill=white + (200,))
+            base = y + 8 * u
+            for n in range(bars):
+                x = x0 + n * step
+                tall = (3 + 6 * n / (bars - 1)) * u
+                lit = n / (bars - 1) * 100 <= level and level > 0
+                bar = [x - 1.9 * u, base - tall, x + 1.9 * u, base]
+                d.rounded_rectangle(bar, radius=1.9 * u, fill=green + ((255,) if lit else (40,)))
+                if lit:
+                    g.rounded_rectangle(bar, radius=1.9 * u, fill=green + (120,))
+            d.text((number_x, y - 7 * u), str(level), font=f_num, fill=white + (255,))
+            cells.append(("app:" + process, x0 / k - 6 * s, base / k - 13 * s, x1 / k + 6 * s, base / k + 4 * s, "across"))
+
+        # Laptop health: how busy the processor and the memory are right now (green, amber when high, red when full)
+        if health:
+            y = (py + ph - 27 * s) * k
+            d.line([((px + 12 * s) * k, y - 9 * u), ((px + pw - 12 * s) * k, y - 9 * u)], fill=cyan + (38,), width=max(1, int(u * 0.6)))
+            f_h = font(int(8 * u))
+            half = (pw - 24 * s) / 2
+            for n, (label, value) in enumerate((("CPU", v.get("cpu") or 0), ("RAM", v.get("ram") or 0))):
+                left = (px + 12 * s + n * (half + 4 * s)) * k
+                shade = (255, 96, 96) if value >= 90 else gold if value >= 75 else green
+                d.text((left, y - 5 * u), label, font=f_h, fill=white + (190,))
+                number = f"{int(value)}%"
+                right = left + (half - 4 * s) * k
+                d.text((right - f_h.getlength(number), y - 5 * u), number, font=f_h, fill=shade + (255,))
+                b0, b1 = left + 22 * u, right - 26 * u
+                d.rounded_rectangle([b0, y - 1.6 * u, b1, y + 1.6 * u], radius=1.6 * u, fill=shade + (45,))
+                fill_to = b0 + (b1 - b0) * max(0.03, min(1.0, value / 100))
+                d.rounded_rectangle([b0, y - 1.6 * u, fill_to, y + 1.6 * u], radius=1.6 * u, fill=shade + (255,))
+                g.rounded_rectangle([b0, y - 1.6 * u, fill_to, y + 1.6 * u], radius=1.6 * u, fill=shade + (110,))
+            # Internet: what the laptop is really using this second, and the line's speed from the last real test
+            down, up = v.get("net") or (0, 0)
+            amount = lambda n: "0" if n < 0.05 else f"{n:.1f}" if n < 10 else f"{n:.0f}"
+            y2 = y + 13 * u
+            d.text(((px + 12 * s) * k, y2 - 5 * u), "NET", font=f_h, fill=white + (190,))
+            d.text(((px + 12 * s) * k + 22 * u, y2 - 5 * u), f"DOWN {amount(down)}  UP {amount(up)} Mbps", font=f_h, fill=cyan + (255,))
+            if v.get("line"):
+                test = f"TEST {amount(v['line'])}"
+                d.text(((px + pw - 12 * s) * k - f_h.getlength(test), y2 - 5 * u), test, font=f_h, fill=white + (150,))
+
         if mic_shown:
             on = v.get("mic", True)
             ring = cyan if on else (255, 90, 90)
-            mx, my = (px + pw - 17 * s) * k, (py + ph / 2) * k
+            mx, my = (px + pw - 17 * s) * k, (py + controls_h / 2) * k
             d.ellipse([mx - 10 * u, my - 10 * u, mx + 10 * u, my + 10 * u], outline=ring + (255,), width=max(1, int(1.3 * u)))
             q = u * 0.8
             d.rounded_rectangle([mx - 2.4 * q, my - 5.5 * q, mx + 2.4 * q, my + 1.5 * q], radius=2.4 * q, fill=ring + (255,))
@@ -553,7 +664,7 @@ def set_size(percent):
 def on_wheel(hwnd, msg, wparam, lparam):
     notch = ctypes.c_short((wparam >> 16) & 0xFFFF).value  # (up = bigger, down = smaller)
     hit = dial_hit()
-    if hit and hit[0] in ("volume", "bright"):  # the wheel over an arc moves it 5 at a time
+    if hit and is_slider(hit[0]):  # the wheel over a row moves it 5 at a time
         value = controls.get(hit[0])
         if value is not None:
             set_control(hit[0], value + (5 if notch > 0 else -5))
@@ -568,6 +679,11 @@ def on_wheel(hwnd, msg, wparam, lparam):
     return 0
 
 # ---------- Quick controls while the mouse rests on the reactor (volume, brightness, mute, mic, battery) ----------
+SLIDERS = ("volume", "bright", "voice")  # the rows you can drag / scroll (voice = only Mind's own voice)
+
+def is_slider(name):
+    return name in SLIDERS or str(name).startswith("app:")  # (app:chrome.exe = that app's own volume row)
+
 HOVER_DELAY = 0.25   # seconds resting on the reactor before the controls show (Control Center can change it)
 
 def hover_delay():
@@ -627,10 +743,22 @@ def read_controls():
         controls["volume"], controls["muted"] = audio.get_volume()
     except Exception:
         controls.setdefault("volume", None)
+    # Each app with sound open. One already listed stays while the card is up, even if it went quiet.
+    p = current.get("painter")
+    showing = p is not None and p.hover is not None
+    apps = audio.app_volumes(keep=[a[0] for a in controls.get("apps", [])] if showing else ())
+    for old in [key for key in controls if key.startswith("app:") and key[4:] not in [a[0] for a in apps]]:
+        controls.pop(old, None)
+    for process, shown, level, sounding in apps:
+        controls["app:" + process] = level
+    controls["apps"] = apps
+    redraw_controls()  # (the brightness read below takes a second: the app rows don't wait for it)
     bright = brightness.get()  # (slow, ~1 s, and sometimes fails: then the last good value stays, so the
     if bright is not None:     #  brightness row doesn't vanish and pop back a second later)
         controls["bright"] = bright
     controls["mic"] = not state.muted
+    from memory import profile
+    controls["voice"] = int(profile.get("voice_volume", 100))
 
 def control_worker():
     # Applies the newest value of each control (dragging sends many: only the last one matters), then re-reads
@@ -654,6 +782,10 @@ def control_worker():
                 audio.set_volume(newest["volume"])
             if "bright" in newest:
                 brightness.set(newest["bright"])
+            if "voice" in newest:
+                settings.change("voice_volume", newest["voice"])  # (saved; the same setting as the HUD's slider)
+            for name in [n for n in newest if n.startswith("app:")]:
+                audio.set_app_volume(name[4:], newest[name])
             if "mute" in newest:
                 volume, muted = audio.get_volume()
                 audio.set_volume(mute=not muted)
@@ -668,13 +800,41 @@ def control_worker():
 def sound_reader():
     # While the quick controls are showing: the speakers' level 30 times a second (for the dancing bars)
     import audio
-    meter = None
+    import psutil
+    import sys
+    meter, health_at, before = None, 0.0, None
+
+    def counts():
+        # The processor's busy and total time so far, and the bytes in and out: our own count,
+        # so reading it here never disturbs the numbers the HUD's cards work out
+        t, n = psutil.cpu_times(), psutil.net_io_counters()
+        return time.time(), sum(t) - t.idle, sum(t), n.bytes_recv, n.bytes_sent
     while True:
         p = current.get("painter")
         if not p or p.hover is None:
             controls["peak"] = 0.0
             time.sleep(0.2)
             continue
+        if time.time() - health_at >= 1:  # laptop health, once a second while the card shows
+            health_at = time.time()
+            try:
+                now = counts()
+                if before and now[0] - before[0] > 3:
+                    before = None  # (an old count from the last time the card showed: start again)
+                if before and now[2] > before[2]:
+                    seconds = now[0] - before[0]
+                    test = (getattr(sys.modules.get("info"), "speed", None) or {}).get("result") or {}
+                    health = {"cpu": round(100 * (now[1] - before[1]) / (now[2] - before[2])),
+                              "ram": round(psutil.virtual_memory().percent),
+                              "net": ((now[3] - before[3]) * 8 / seconds / 1e6, (now[4] - before[4]) * 8 / seconds / 1e6),
+                              "line": test.get("down")}
+                    controls.update(health)
+                    shown = p.hover
+                    if shown is not None:
+                        shown.update(health)
+                before = now
+            except Exception:
+                pass
         try:
             meter = meter or audio.peak_meter()
             controls["peak"] = float(meter.GetPeakValue())
@@ -743,7 +903,7 @@ drag = None              # while the mouse button is down: where it started
 def on_down(hwnd, msg, wparam, lparam):
     global drag
     hit = dial_hit()
-    if hit and hit[0] in ("volume", "bright"):
+    if hit and is_slider(hit[0]):
         # pressed on an arc: dragging moves the value round the dial, not the reactor
         drag = {"slider": hit[0]}
         set_control(hit[0], hit[1])
@@ -760,7 +920,7 @@ def on_down(hwnd, msg, wparam, lparam):
     return 0
 
 def on_move(hwnd, msg, wparam, lparam):
-    if drag and drag.get("slider") in ("volume", "bright"):
+    if drag and is_slider(drag.get("slider")):
         p = current.get("painter")
         cell = next((c for c in (p.dial or {}).get("cells", []) if c[0] == drag["slider"]), None) if p else None
         if cell:
@@ -1054,6 +1214,7 @@ def run(corner, offset):
         screen_left, screen_top, screen_right, screen_bottom = info["Monitor"]
         painter.above = at_taskbar(reactor_top, painter.r, info)
         painter.dial_up = reactor_top + painter.r / 2 > (screen_top + screen_bottom) / 2  # low on the screen: dial opens up
+        painter.screen_x = (screen_left, screen_right)
         if painter.above and painter.text_layer is not None:
             wide = max(painter.r, painter.text_layer.width)
             centred = reactor_left + painter.r // 2 - wide // 2

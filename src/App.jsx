@@ -7,6 +7,7 @@ import Orb from './components/Orb.jsx'
 import ChatLog from './components/ChatLog.jsx'
 import { InternetCard, LaptopCard, LimitsCard, WeatherCard } from './components/InfoPanel.jsx'
 import CommandBar from './components/CommandBar.jsx'
+import VoiceVolume from './components/VoiceVolume.jsx'
 import Showcase from './components/Showcase.jsx'
 import CoreAura from './components/CoreAura.jsx'
 import Vortex from './components/Vortex.jsx'
@@ -367,7 +368,10 @@ export default function App() {
 
       {showWidget('chat', (
         <section className="panel">
-          <div className="panel-head">Conversation</div>
+          <div className="panel-head">
+            <span>Conversation</span>
+            <VoiceVolume value={look.voice_volume} />
+          </div>
           <ChatLog messages={mind.messages} />
           <CommandBar disabled={!online} onSend={(text) => post('/api/command', { text })} />
         </section>

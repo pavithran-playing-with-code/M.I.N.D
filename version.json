@@ -1,5 +1,5 @@
 {
-  "version": 50,
+  "version": 51,
   "date": "2026-12-18",
-  "notes": "Reactor hover: a volume slider for each app that's playing, plus CPU, memory and live internet use. Faster phone notifications and the real delay in the log. Copy a Claude Code chat's answer. Mind's own voice volume."
+  "notes": "Reactor hover: the laptop's health (processor, memory, internet) is now its own panel on the left of the sound sliders."
 }

@@ -355,18 +355,28 @@ class Painter:
         buttons.append(("mute", px + 15 * s, y / k, 11 * s))
         volume = v.get("volume") or 0
         level = 0.0 if muted else self.sound
+        playing = level > 0.02
+        base = y + 7 * u
+        shimmer = (now * 0.6) % 1.4
         for n in range(bars):
-            wave = 0.5 + 0.5 * math.sin(now * 7 + n * 1.3) * math.sin(now * 3.1 + n * 0.7)
-            # (same size as the brightness ramp: quiet = 8-12 px bars, loud = up to 20 px)
-            tall = 0.45 + 0.55 * (0.35 * wave + 0.65 * wave * level * 1.6) if level > 0.02 else 0.4 + 0.2 * wave
-            tall = min(1.0, tall)
-            half = 10 * u * tall
             x = x0 + n * step
             lit = n / (bars - 1) * 100 <= volume and volume > 0
-            bar = [x - 1.9 * u, y - half, x + 1.9 * u, y + half]
-            d.rounded_rectangle(bar, radius=1.9 * u, fill=col + ((255,) if lit else (45,)))
+            if playing:
+                # Something is playing: the bars dance with the sound
+                wave = 0.5 + 0.5 * math.sin(now * 7 + n * 1.3) * math.sin(now * 3.1 + n * 0.7)
+                half = 10 * u * min(1.0, 0.45 + 0.55 * (0.35 * wave + 0.65 * wave * level * 1.6))
+                bar = [x - 1.9 * u, y - half, x + 1.9 * u, y + half]
+            else:
+                # Nothing playing: a calm ramp, the same shape as the brightness row
+                tall = (4 + 10 * n / (bars - 1)) * u
+                bar = [x - 1.9 * u, base - tall, x + 1.9 * u, base]
             if lit:
+                near = 0 if playing else max(0.0, 1 - abs(n / (bars - 1) - shimmer) * 5)
+                shade = tuple(min(255, int(c + (255 - c) * 0.5 * near)) for c in col)
+                d.rounded_rectangle(bar, radius=1.9 * u, fill=shade + (255,))
                 g.rounded_rectangle(bar, radius=1.9 * u, fill=col + (160,))
+            else:
+                d.rounded_rectangle(bar, radius=1.9 * u, fill=col + (45,))
         text = "MUTE" if muted else str(volume)
         d.text((number_x, y - 7 * u), text, font=f_num if not muted else font(int(9 * u)),
                fill=((255, 110, 110) if muted else white) + (255,))

@@ -1,5 +1,5 @@
 {
-  "version": 53,
+  "version": 54,
   "date": "2026-12-18",
-  "notes": "Reactor hover: the internet is one live number now. Fixed two M.I.N.D Live windows opening after a restart."
+  "notes": "The reactor's hover card stays still when nothing is playing: the volume row only dances with real sound, otherwise it looks like the brightness row."
 }

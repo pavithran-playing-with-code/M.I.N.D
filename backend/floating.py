@@ -292,8 +292,8 @@ class Painter:
         pw, ph, gap = (200 if mic_shown else 170) * s, (44 + 30 * (rows - 1) + (5 if apps else 0)) * s, 8 * s
         controls_h = ph  # (the sliders' part: the mic button stays in its middle)
         # The laptop's health is its own panel to the LEFT of the sliders, never mixed in with the sound rows
-        hw, hgap = (58 * s, 7 * s) if health else (0, 0)
-        hh = max(ph, 108 * s) if health else 0
+        hw, hgap = (76 * s, 7 * s) if health else (0, 0)
+        hh = max(ph, 120 * s) if health else 0
         bw, bh = hw + hgap + pw, max(ph, hh)
         cyan, gold, grey, white = (40, 210, 255), (255, 196, 70), (120, 130, 140), (230, 246, 255)
         violet, green = (176, 150, 255), (96, 232, 160)
@@ -440,35 +440,32 @@ class Painter:
             d.rounded_rectangle([hx * k, py * k, (hx + hw) * k - 1, (py + hh) * k - 1], radius=14 * u,
                                 fill=(6, 16, 24, 220), outline=cyan + (40,), width=max(1, int(u)))
             f_h, f_pct = font(int(7.5 * u)), font(int(9 * u))
-            top, bottom = (py + 19 * s) * k, (py + hh - 40 * s) * k
+            top, bottom = (py + 30 * s) * k, (py + hh - 44 * s) * k
             for n, (label, value) in enumerate((("CPU", v.get("cpu") or 0), ("RAM", v.get("ram") or 0))):
-                mid = (hx + hw * (0.29 + 0.42 * n)) * k
+                mid = (hx + hw * (0.3 + 0.4 * n)) * k
                 shade = (255, 96, 96) if value >= 90 else gold if value >= 75 else green
-                d.text((mid - f_h.getlength(label) / 2, py * k + 6 * u), label, font=f_h, fill=white + (170,))
+                d.text((mid - f_h.getlength(label) / 2, py * k + 5 * u), label, font=f_h, fill=white + (170,))
+                number = f"{int(value)}%"
+                d.text((mid - f_pct.getlength(number) / 2, py * k + 13 * u), number, font=f_pct, fill=shade + (255,))
                 bar = [mid - 4.5 * u, top, mid + 4.5 * u, bottom]
                 d.rounded_rectangle(bar, radius=4.5 * u, fill=shade + (38,))
                 fill_from = bottom - (bottom - top) * max(0.04, min(1.0, value / 100))
                 d.rounded_rectangle([mid - 4.5 * u, fill_from, mid + 4.5 * u, bottom], radius=4.5 * u, fill=shade + (255,))
                 g.rounded_rectangle([mid - 4.5 * u, fill_from, mid + 4.5 * u, bottom], radius=4.5 * u, fill=shade + (120,))
-                number = f"{int(value)}"
-                d.text((mid - f_pct.getlength(number) / 2, bottom + 4 * u), number, font=f_pct, fill=shade + (255,))
-            # Internet: what the laptop is really using this second (the last real speed test is the faint line)
+            # Internet, in plain words: what it's using this second, and how fast the line itself was last tested
             down, up_rate = v.get("net") or (0, 0)
             amount = lambda n: "0" if n < 0.05 else f"{n:.1f}" if n < 10 else f"{n:.0f}"
-            y_net = (py + hh - 20 * s) * k
-            d.line([(hx + 10 * s) * k, y_net - 4 * u, (hx + hw - 10 * s) * k, y_net - 4 * u],
+            y_net = (py + hh - 32 * s) * k
+            d.line([(hx + 9 * s) * k, y_net - 5 * u, (hx + hw - 9 * s) * k, y_net - 5 * u],
                    fill=cyan + (38,), width=max(1, int(u * 0.6)))
-            for n, (down_arrow, rate) in enumerate(((True, down), (False, up_rate))):
-                x_net = (hx + hw * (0.27 + 0.45 * n)) * k
-                text = amount(rate)
-                wide = 5 * u + f_h.getlength(text)
-                a = x_net - wide / 2 + 2 * u  # a small triangle instead of an arrow letter (fonts draw a box)
-                tip, flat = (y_net + 7 * u, y_net + 2 * u) if down_arrow else (y_net + 1.5 * u, y_net + 6.5 * u)
-                d.polygon([(a - 2.4 * u, flat), (a + 2.4 * u, flat), (a, tip)], fill=cyan + (255,))
-                d.text((x_net - wide / 2 + 6 * u, y_net), text, font=f_h, fill=cyan + (255,))
+            d.text(((hx + 9 * s) * k, y_net), "INTERNET Mbps", font=f_h, fill=white + (150,))
+            lines = [("using now", amount(down + up_rate), cyan)]
             if v.get("line"):
-                test = "line " + amount(v["line"])
-                d.text(((hx + hw / 2) * k - f_h.getlength(test) / 2, y_net + 9 * u), test, font=f_h, fill=white + (120,))
+                lines.append(("full speed", amount(v["line"]), white))
+            for n, (label, number, shade) in enumerate(lines):
+                y_line = y_net + (10 + 9 * n) * u
+                d.text(((hx + 9 * s) * k, y_line), label, font=f_h, fill=white + (150,))
+                d.text(((hx + hw - 9 * s) * k - f_h.getlength(number), y_line), number, font=f_h, fill=shade + (255,))
 
         if mic_shown:
             on = v.get("mic", True)

@@ -68,11 +68,17 @@ def tidy():
                 pass
 
 no_chrome = {"said": False}  # (said once, not every 5 seconds)
+started = {"at": 0.0}  # when we last launched Chrome (it takes a few seconds to show up as a process)
 
 def open_window():
     # Starts the hidden live window (if it isn't running already) and minimizes it
     if processes():
         return
+    # A launch while the last one is still starting gives Chrome's SAME copy a SECOND window
+    # (seen 2026-12-18: the keeper looked 8 s after the start, found no process yet, and opened another).
+    if time.time() - started["at"] < STARTING:
+        return
+    started["at"] = time.time()
     tidy()
     chrome = hud.chrome_path()
     if not chrome:
@@ -157,6 +163,8 @@ def parked(hwnd):
 
 closing = {"now": False}  # M.I.N.D is turning off: don't bring the window back
 
+STARTING = 25  # seconds a launched Chrome is given before we believe it isn't there
+
 def keep_open():
     # If the hidden window gets closed (Chrome "Exit" closed it once, and the old brain answered
     # instead of Live), open it again within a few seconds. Runs in the background.
@@ -172,8 +180,14 @@ def keep_open():
                     if not no_chrome["said"]:
                         print("(M.I.N.D Live's window wasn't running, opening it again)")
                     open_window()
-                elif not all(parked(h) for h in windows()):
-                    hide()  # it showed up on screen (or the taskbar) somehow: park it again
+                else:
+                    open_windows = windows()
+                    for extra in open_windows[1:]:
+                        # more than one window of our own (an older M.I.N.D opened one too): close the spares
+                        print("(M.I.N.D Live had an extra window, closing it)")
+                        win32gui.PostMessage(extra, win32con.WM_CLOSE, 0, 0)
+                    if open_windows and not all(parked(h) for h in open_windows[:1]):
+                        hide()  # it showed up on screen (or the taskbar) somehow: park it again
             except Exception as e:
                 print("(Live window check failed, trying again in 5 s:", str(e)[:100] + ")")
     threading.Thread(target=check, daemon=True).start()

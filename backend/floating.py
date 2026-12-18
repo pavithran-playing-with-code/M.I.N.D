@@ -293,7 +293,7 @@ class Painter:
         controls_h = ph  # (the sliders' part: the mic button stays in its middle)
         # The laptop's health is its own panel to the LEFT of the sliders, never mixed in with the sound rows
         hw, hgap = (76 * s, 7 * s) if health else (0, 0)
-        hh = max(ph, 120 * s) if health else 0
+        hh = max(ph, 116 * s) if health else 0
         bw, bh = hw + hgap + pw, max(ph, hh)
         cyan, gold, grey, white = (40, 210, 255), (255, 196, 70), (120, 130, 140), (230, 246, 255)
         violet, green = (176, 150, 255), (96, 232, 160)
@@ -452,20 +452,17 @@ class Painter:
                 fill_from = bottom - (bottom - top) * max(0.04, min(1.0, value / 100))
                 d.rounded_rectangle([mid - 4.5 * u, fill_from, mid + 4.5 * u, bottom], radius=4.5 * u, fill=shade + (255,))
                 g.rounded_rectangle([mid - 4.5 * u, fill_from, mid + 4.5 * u, bottom], radius=4.5 * u, fill=shade + (120,))
-            # Internet, in plain words: what it's using this second, and how fast the line itself was last tested
+            # Internet: one number, what the laptop is really moving this second (nothing else to work out)
             down, up_rate = v.get("net") or (0, 0)
-            amount = lambda n: "0" if n < 0.05 else f"{n:.1f}" if n < 10 else f"{n:.0f}"
-            y_net = (py + hh - 32 * s) * k
+            rate = down + up_rate
+            number = "0" if rate < 0.05 else f"{rate:.1f}" if rate < 10 else f"{rate:.0f}"
+            y_net = (py + hh - 30 * s) * k
             d.line([(hx + 9 * s) * k, y_net - 5 * u, (hx + hw - 9 * s) * k, y_net - 5 * u],
                    fill=cyan + (38,), width=max(1, int(u * 0.6)))
-            d.text(((hx + 9 * s) * k, y_net), "INTERNET Mbps", font=f_h, fill=white + (150,))
-            lines = [("using now", amount(down + up_rate), cyan)]
-            if v.get("line"):
-                lines.append(("full speed", amount(v["line"]), white))
-            for n, (label, number, shade) in enumerate(lines):
-                y_line = y_net + (10 + 9 * n) * u
-                d.text(((hx + 9 * s) * k, y_line), label, font=f_h, fill=white + (150,))
-                d.text(((hx + hw - 9 * s) * k - f_h.getlength(number), y_line), number, font=f_h, fill=shade + (255,))
+            mid_x = (hx + hw / 2) * k
+            d.text((mid_x - f_h.getlength("INTERNET") / 2, y_net), "INTERNET", font=f_h, fill=white + (150,))
+            said_rate = number + " Mbps"
+            d.text((mid_x - f_pct.getlength(said_rate) / 2, y_net + 10 * u), said_rate, font=f_pct, fill=cyan + (255,))
 
         if mic_shown:
             on = v.get("mic", True)

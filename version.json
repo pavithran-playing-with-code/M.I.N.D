@@ -1,5 +1,5 @@
 {
-  "version": 52,
+  "version": 53,
   "date": "2026-12-18",
-  "notes": "Reactor hover: the health panel in plain words - CPU 35%, RAM 82%, and the internet as 'using now' and 'full speed'."
+  "notes": "Reactor hover: the internet is one live number now. Fixed two M.I.N.D Live windows opening after a restart."
 }

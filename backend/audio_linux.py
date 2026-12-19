@@ -156,6 +156,10 @@ def peak_meter():
 def app_volumes(keep=()):
     return []  # (the reactor's hover card isn't on Linux yet)
 
+def shown_name(name):
+    plain = str(name).removesuffix(".exe")
+    return plain[:1].upper() + plain[1:]
+
 def set_app_volume(name, percent):
     return 0
 
@@ -180,3 +184,10 @@ def keep_voice_volume():
         except Exception as e:
             print("Mind's voice volume keeper:", e)
         time.sleep(1.5)
+
+def media_state():
+    # Which app is playing / paused: not read on Linux yet (the reactor's hover card is Windows only so far)
+    return {}
+
+def play_pause_app(name):
+    return False

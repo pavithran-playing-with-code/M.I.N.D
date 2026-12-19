@@ -286,7 +286,10 @@ class Painter:
         two_rows = v.get("bright") is not None and settings.on("reactor_controls_brightness")
         voice_row = v.get("voice") is not None and settings.on("reactor_controls_voice")
         mic_shown = settings.on("reactor_controls_mic")
-        apps = [a for a in (v.get("apps") or []) if v.get("app:" + a[0]) is not None] if settings.on("reactor_controls_apps") else []
+        # (a paused app has no volume of its own left, but keeps its row so you can press play again)
+        apps = [a for a in (v.get("apps") or [])
+                if v.get("app:" + a[0]) is not None or (v.get("media") or {}).get(a[0])] \
+            if settings.on("reactor_controls_apps") else []
         rows = 1 + bool(two_rows) + bool(voice_row) + len(apps)
         health = v.get("cpu") is not None and settings.on("reactor_controls_health")
         pw, ph, gap = (200 if mic_shown else 170) * s, (44 + 30 * (rows - 1) + (5 if apps else 0)) * s, 8 * s
@@ -428,11 +431,31 @@ class Painter:
         for process, shown, level, sounding in apps:
             y = (py + (24 + 30 * row) * s) * k
             row += 1
+            quiet_one = level is None  # paused: it has no sound session, so no volume to show or set
             level = v.get("app:" + process) or 0
             shade = green if sounding else grey
-            d.ellipse([(px + 15 * s) * k - 2.6 * u, y - 2.6 * u, (px + 15 * s) * k + 2.6 * u, y + 2.6 * u],
-                      fill=shade + (255,))  # (green dot = playing now, grey = open but quiet)
+            playing_now = (v.get("media") or {}).get(process)
+            if playing_now:
+                # That app has media Windows can control: the dot becomes its own play / pause button
+                mx2, col2 = (px + 15 * s) * k, green if playing_now == "playing" else white
+                d.ellipse([mx2 - 7 * u, y - 7 * u, mx2 + 7 * u, y + 7 * u],
+                          outline=col2 + (150,), width=max(1, int(u * 0.7)))
+                if playing_now == "playing":  # two bars = pause it
+                    for side in (-1, 1):
+                        d.rounded_rectangle([mx2 + side * 2.3 * u - 0.9 * u, y - 3.2 * u,
+                                             mx2 + side * 2.3 * u + 0.9 * u, y + 3.2 * u],
+                                            radius=0.9 * u, fill=col2 + (255,))
+                else:                          # triangle = play it
+                    d.polygon([(mx2 - 2.2 * u, y - 3.4 * u), (mx2 - 2.2 * u, y + 3.4 * u),
+                               (mx2 + 3.4 * u, y)], fill=col2 + (255,))
+                buttons.append(("play:" + process, px + 15 * s, y / k, 11 * s))
+            else:
+                d.ellipse([(px + 15 * s) * k - 2.6 * u, y - 2.6 * u, (px + 15 * s) * k + 2.6 * u, y + 2.6 * u],
+                          fill=shade + (255,))  # (green dot = playing now, grey = open but quiet)
             d.text((x0 - 1.9 * u, y - 14 * u), shown[:16], font=f_app, fill=white + (200,))
+            if quiet_one:
+                d.text((x0 - 1.9 * u, y - 2 * u), "paused", font=f_app, fill=white + (110,))
+                continue
             base = y + 8 * u
             for n in range(bars):
                 x = x0 + n * step
@@ -765,7 +788,14 @@ def read_controls():
         controls.pop(old, None)
     for process, shown, level, sounding in apps:
         controls["app:" + process] = level
+    media = audio.media_state()  # which apps Windows can play / pause
+    # A paused app (Chrome) closes its sound session, so it would drop off the card and you could never
+    # press play again: it keeps its row, with the play button but no volume slider (there is nothing to set).
+    for process in media:
+        if process not in [a[0] for a in apps] and len(apps) < 5:
+            apps.append((process, audio.shown_name(process), None, False))
     controls["apps"] = apps
+    controls["media"] = media
     redraw_controls()  # (the brightness read below takes a second: the app rows don't wait for it)
     bright = brightness.get()  # (slow, ~1 s, and sometimes fails: then the last good value stays, so the
     if bright is not None:     #  brightness row doesn't vanish and pop back a second later)
@@ -800,12 +830,16 @@ def control_worker():
                 settings.change("voice_volume", newest["voice"])  # (saved; the same setting as the HUD's slider)
             for name in [n for n in newest if n.startswith("app:")]:
                 audio.set_app_volume(name[4:], newest[name])
+            for name in [n for n in newest if n.startswith("play:")]:
+                audio.play_pause_app(name[5:])
             if "mute" in newest:
                 volume, muted = audio.get_volume()
                 audio.set_volume(mute=not muted)
             if "mic" in newest:
                 settings.set_mic(state.muted)  # (offline -> online, online -> offline)
             if any(k in newest for k in ("mute", "mic", "refresh")) or not control_asks.qsize():
+                if any(n.startswith("play:") for n in newest):
+                    time.sleep(0.25)  # (give the app a moment to really start or stop)
                 read_controls()
                 redraw_controls()
         except Exception as e:
@@ -842,6 +876,8 @@ def sound_reader():
                               "ram": round(psutil.virtual_memory().percent),
                               "net": ((now[3] - before[3]) * 8 / seconds / 1e6, (now[4] - before[4]) * 8 / seconds / 1e6),
                               "line": test.get("down")}
+                    if controls.get("apps"):
+                        health["media"] = audio.media_state()  # keeps each play / pause icon true
                     controls.update(health)
                     shown = p.hover
                     if shown is not None:
@@ -888,6 +924,16 @@ def click_watcher():
             time.sleep(1)
 
 def press_control(action):
+    if str(action).startswith("play:"):
+        # That app's own play / pause. The icon flips at once so it never feels slow.
+        media = dict(controls.get("media") or {})
+        name = action[5:]
+        if name in media:
+            media[name] = "paused" if media[name] == "playing" else "playing"
+            controls["media"] = media
+            redraw_controls()
+        control_asks.put((action, None))
+        return True
     if action in ("mute", "mic"):
         if action == "mute":
             controls["muted"] = not controls.get("muted")
@@ -923,7 +969,7 @@ def on_down(hwnd, msg, wparam, lparam):
         set_control(hit[0], hit[1])
         win32gui.SetCapture(hwnd)
         return 0
-    if hit and hit[0] in ("mute", "mic"):
+    if hit and (hit[0] in ("mute", "mic") or str(hit[0]).startswith("play:")):
         press_control(hit[0])
         drag = {"slider": "button"}  # (nothing more on release)
         win32gui.SetCapture(hwnd)

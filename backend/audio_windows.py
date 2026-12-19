@@ -230,12 +230,14 @@ def app_volumes(keep=()):
             apps[name] = (max(level, was[0]) if was else level, sounding or bool(was and was[1]))
     except Exception as e:
         print("Couldn't read the apps' volumes:", str(e)[:100])
-    def shown(name):
-        plain = name.removesuffix(".exe")
-        return APP_NAMES.get(plain, plain[:1].upper() + plain[1:])
-    found = [(name, shown(name), level, sounding) for name, (level, sounding) in apps.items()]
+    found = [(name, shown_name(name), level, sounding) for name, (level, sounding) in apps.items()]
     found.sort(key=lambda a: (not a[3], a[1].lower()))
     return found[:4]
+
+def shown_name(name):
+    # "chrome.exe" -> "Chrome": the name to put on the row
+    plain = str(name).removesuffix(".exe")
+    return APP_NAMES.get(plain, plain[:1].upper() + plain[1:])
 
 def set_app_volume(name, percent):
     # One app's own volume (all its sound sessions), nothing else changes. Returns how many were set.
@@ -280,3 +282,61 @@ def keep_voice_volume():
         except Exception as e:
             print("Mind's voice volume keeper:", e)
         time.sleep(1.5)
+
+# ---------- Play / pause ONE app (Windows' own media controls, the same ones the keyboard's play key uses) ----------
+# Windows keeps a "media session" per app that is playing something (a YouTube tab, Spotify, VLC). Each one can be
+# told to play or pause on its own, so the reactor's hover card gets a button per app instead of one global key.
+MEDIA_APPS = ("chrome", "msedge", "firefox", "brave", "opera", "spotify", "vlc", "itunes",
+              "groove", "musicbee", "foobar", "winamp", "potplayer", "mpc", "whatsapp", "telegram")
+
+def media_process(app_id):
+    # Windows names a session by the app, e.g. "Chrome.UserData.Profile45" or "Spotify.exe": work out the program.
+    plain = "".join(c for c in str(app_id).lower() if c.isalnum())
+    for known in MEDIA_APPS:
+        if known in plain:
+            return known + ".exe"
+    name = str(app_id).lower().rsplit("\\", 1)[-1]
+    return name if name.endswith(".exe") else ""
+
+def media_sessions():
+    # [(process name, session, playing?)] for every app Windows knows is playing or paused something
+    import asyncio
+    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+    async def ask():
+        manager = await Manager.request_async()
+        return list(manager.get_sessions())
+    found = []
+    for session in asyncio.run(ask()):
+        name = media_process(session.source_app_user_model_id)
+        if name:
+            found.append((name, session, int(session.get_playback_info().playback_status) == 4))  # 4 = playing
+    return found
+
+def media_state():
+    # {process name: "playing" / "paused"} - which app rows get a play/pause button
+    try:
+        state = {}
+        for name, _session, playing in media_sessions():
+            if playing or name not in state:
+                state[name] = "playing" if playing else "paused"
+        return state
+    except Exception as e:
+        print("Couldn't read what's playing:", str(e)[:100])
+        return {}
+
+def play_pause_app(name):
+    # Play / pause just that app. A playing one is paused first (that is what you mean when you press it).
+    import asyncio
+    try:
+        mine = [(session, playing) for process, session, playing in media_sessions() if process == name]
+        if not mine:
+            return False
+        session, playing = next((m for m in mine if m[1]), mine[0])
+        asyncio.run(_toggle(session))
+        return True
+    except Exception as e:
+        print("Couldn't play/pause", name + ":", str(e)[:100])
+        return False
+
+async def _toggle(session):
+    await session.try_toggle_play_pause_async()

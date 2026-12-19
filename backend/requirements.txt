@@ -28,6 +28,7 @@ aiortc  # the phone's direct link (WebRTC): typing/touch/screen without going th
 pyflakes  # self_test.py: finds names used without being defined
 segno  # QR codes for pairing the phone (pure Python, tiny)
 winrt-Windows.Media.Ocr; sys_platform == "win32"
+winrt-Windows.Media.Control; sys_platform == "win32"
 winrt-Windows.Graphics.Imaging; sys_platform == "win32"
 winrt-Windows.Storage.Streams; sys_platform == "win32"
 winrt-Windows.Globalization; sys_platform == "win32"

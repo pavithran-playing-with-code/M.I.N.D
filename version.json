@@ -1,5 +1,5 @@
 {
-  "version": 54,
-  "date": "2026-12-18",
-  "notes": "The reactor's hover card stays still when nothing is playing: the volume row only dances with real sound, otherwise it looks like the brightness row."
+  "version": 55,
+  "date": "2026-12-19",
+  "notes": "Each app in the reactor's hover card now has its own play / pause button, and a paused app keeps its row."
 }

@@ -164,7 +164,7 @@ CONTROLS = [
     ("🔵", "Floating reactor", [("Click", "Type to Mind"),
                                 ("Double-click", "Show / hide the HUD"),
                                 ("Double-click anywhere else", "Close the text it's showing"),
-                                ("Hover", "Last 3 replies · volume · brightness · Mind's voice · each app's volume · mic · CPU, memory and internet"),
+                                ("Hover", "Last 3 replies · volume · brightness · Mind's voice · each app's volume and its play / pause button · mic · CPU, memory and internet"),
                                 ("Drag", "Move it anywhere"),
                                 ("Scroll on it", "Bigger / smaller"),
                                 ("Click while it talks", "Stop it")]),

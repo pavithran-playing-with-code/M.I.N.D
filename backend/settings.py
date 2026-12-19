@@ -130,7 +130,8 @@ GROUPS = [
     ]),
 ]
 EVERY = {s["key"]: s for _, group in GROUPS for s in group}
-LOOK = ("aura", "motion", "theme", "text_size", "clock_24", "clock_seconds", "grid_size", "show_grid", "voice_volume")  # what the HUD itself needs to draw
+LOOK = ("aura", "motion", "theme", "text_size", "clock_24", "clock_seconds", "grid_size", "show_grid", "voice_volume",
+        "reactor_size", "floating")  # what the HUD itself needs to draw
 # Switches that show or hide widgets (their state lives in the layout, workspace.py)
 WIDGET_SWITCHES = {"hud_info": workspace.INFO_CARDS, "card_weather": ["weather"], "card_internet": ["internet"], "card_laptop": ["laptop"],
                    "card_limits": ["limits"], "hud_chat": ["chat"], "show_clock": ["clock"], "show_brand": ["brand"], "show_windows": ["windows"]}

@@ -16,6 +16,7 @@ import Controls from './components/Controls.jsx'
 import Guide from './components/Guide.jsx'
 import Tour from './components/Tour.jsx'
 import Notes from './components/Notes.jsx'
+import QuickBar from './components/QuickBar.jsx'
 import Setup from './components/Setup.jsx'
 import Icon, { BatteryIcon, Dial, WifiIcon } from './components/Icon.jsx'
 import { DockIcon, Widget } from './components/Widget.jsx'
@@ -220,6 +221,15 @@ export default function App() {
     changeLayout((old) => ({ ...old, widgets: { ...old.widgets, [id]: { ...old.widgets[id], ...spot } } }))
   }, [changeLayout])
 
+  // "Put it back where it was": the saved place is dropped, so the card starts where it was built to be
+  const resetPlace = useCallback((id) => {
+    changeLayout((old) => {
+      const widgets = { ...old.widgets }
+      delete widgets[id]
+      return { ...old, widgets }
+    })
+  }, [changeLayout])
+
   const flipClock = useCallback((id) => {
     changeLayout((old) => ({ ...old, clocks: old.clocks.map((c) => (c.id === id ? { ...c, h24: !c.h24 } : c)) }))
   }, [changeLayout])
@@ -266,7 +276,16 @@ export default function App() {
     zoomExtra: id === 'core' || id === 'screen' ? 1 : zoom, ...extra,
   })
 
-  const showWidget = (id, node, extra) => (modeOf(id) === 'open' ? <Widget key={id} {...here(id, extra)}>{node}</Widget> : null)
+  // What the gear on a card offers: its own options first, then "put it back", and Widget adds edge/hide itself
+  const menuFor = (id, extra) => {
+    if (extra?.menu === null) return undefined   // the core and windows inside the HUD have no gear
+    const rows = [...(extra?.menu || [])]
+    if (layout?.widgets?.[id] && START[id]) rows.push({ icon: 'reset', name: 'Put it back', run: () => resetPlace(id) })
+    rows.push({ icon: 'gear', name: 'All settings…', run: () => setDeckOpen(true) })
+    return rows
+  }
+  const showWidget = (id, node, extra) => (modeOf(id) === 'open'
+    ? <Widget key={id} {...here(id, extra)} menu={menuFor(id, extra)}>{node}</Widget> : null)
   const docked = [...Object.keys(START), ...clocks.map((c) => c.id)].filter((id) => modeOf(id) === 'dock')
   const label = tapNote || statusLabel(status)
   const layoutKey = `${JSON.stringify(layout?.widgets)}${JSON.stringify(layout?.order)}${moveTick}${wide}`
@@ -335,10 +354,15 @@ export default function App() {
         </div>
       ), { bare: true, noVortex: true, onDouble: desktop ? () => desktop.minimize() : undefined })}
 
-      {showWidget('clock', <WorldClock h24={look.clock_24} seconds={look.clock_seconds} onFlip={flipLocal} />, { bare: true })}
+      {showWidget('clock', <WorldClock h24={look.clock_24} seconds={look.clock_seconds} onFlip={flipLocal} />, { bare: true, menu: [
+        { icon: 'hours', name: look.clock_24 ? 'Show it as 12 hours' : 'Show it as 24 hours', run: flipLocal },
+        { icon: 'seconds', name: look.clock_seconds ? 'Hide the seconds' : 'Show the seconds', run: () => post('/api/settings', { key: 'clock_seconds', value: !look.clock_seconds }) },
+      ] })}
       {clocks.map((c) => showWidget(c.id, (
         <WorldClock city={c.city} tz={c.tz} h24={c.h24} seconds={look.clock_seconds} onFlip={() => flipClock(c.id)} />
-      ), { bare: true, scaleFrom: 0.145 * innerWidth }))}
+      ), { bare: true, scaleFrom: 0.145 * innerWidth, menu: [
+        { icon: 'hours', name: c.h24 ? 'Show it as 12 hours' : 'Show it as 24 hours', run: () => flipClock(c.id) },
+      ] }))}
 
       {showWidget('weather', <WeatherCard weather={weatherNow} />)}
       {showWidget('internet', <InternetCard info={info} online={online} />)}
@@ -364,7 +388,7 @@ export default function App() {
           </div>
         </Widget>
       ))}
-      {desktop && showWidget('windows', <WindowStrip windows={windows} shown={shown} onChoose={choose} />)}
+      {desktop && showWidget('windows', <WindowStrip windows={windows} shown={shown} onChoose={choose} />, { menu: null })}
 
       {showWidget('chat', (
         <section className="panel">
@@ -400,7 +424,7 @@ export default function App() {
           </div>
           {label && <p className={`status-label ${status}`}>{label}</p>}
         </div>
-      ), { bare: true, noVortex: true })}
+      ), { bare: true, noVortex: true, menu: null })}
 
       {docked.map((id) => {
         const clock = clocks.find((c) => c.id === id)
@@ -408,6 +432,7 @@ export default function App() {
           z={900} grid={grid} onOpen={openDocked} onMove={moveDocked} onHover={shown.length ? followMove : undefined} />
       })}
 
+      <QuickBar look={look} muted={mind.muted} online={online} onSettings={() => setDeckOpen(true)} />
       {deckOpen && <Controls layout={layout} onLayout={changeLayout} onClose={() => setDeckOpen(false)} desktop={desktop} />}
       <button className="gd-btn" aria-label="Mind Guide (F1)" title="How to use Mind (F1)"
         onClick={() => setGuide((g) => (g ? null : { tab: 'controls', find: '' }))}>?</button>

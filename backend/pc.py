@@ -75,19 +75,38 @@ def type_text(text, wait_seconds=0, press_enter=False):
     return f"Typed {len(text)} characters" + (" and pressed Enter." if press_enter else ".")
 
 # ---------- Keyboard shortcuts ----------
+# Every key you can ask for by name. The punctuation ones matter more than they look: VS Code's terminal is
+# ctrl+` and commenting a line is ctrl+/, and those two used to come back "Don't know the keys".
 KEY_CODES = {
-    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "windows": 0x5B,
-    "enter": 0x0D, "esc": 0x1B, "escape": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08,
-    "delete": 0x2E, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27, "home": 0x24,
-    "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "printscreen": 0x2C,
+    "ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "option": 0x12, "win": 0x5B, "windows": 0x5B,
+    "cmd": 0x5B, "command": 0x5B, "meta": 0x5B, "super": 0x5B,
+    "enter": 0x0D, "return": 0x0D, "esc": 0x1B, "escape": 0x1B, "tab": 0x09, "space": 0x20, "spacebar": 0x20,
+    "backspace": 0x08, "bksp": 0x08, "delete": 0x2E, "del": 0x2E, "insert": 0x2D, "ins": 0x2D,
+    "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27, "home": 0x24, "end": 0x23,
+    "pageup": 0x21, "pgup": 0x21, "pagedown": 0x22, "pgdn": 0x22, "pgdown": 0x22,
+    "printscreen": 0x2C, "prtsc": 0x2C, "capslock": 0x14, "numlock": 0x90, "scrolllock": 0x91,
+    "pause": 0x13, "break": 0x13, "menu": 0x5D, "apps": 0x5D, "contextmenu": 0x5D,
+    # the punctuation keys, by name and by the symbol itself
+    "semicolon": 0xBA, ";": 0xBA, "equals": 0xBB, "equal": 0xBB, "=": 0xBB, "plus": 0xBB,
+    "comma": 0xBC, ",": 0xBC, "minus": 0xBD, "dash": 0xBD, "hyphen": 0xBD, "-": 0xBD,
+    "period": 0xBE, "dot": 0xBE, "full stop": 0xBE, ".": 0xBE, "slash": 0xBF, "/": 0xBF, "forwardslash": 0xBF,
+    "backtick": 0xC0, "grave": 0xC0, "tilde": 0xC0, "`": 0xC0, "~": 0xC0,
+    "bracketleft": 0xDB, "leftbracket": 0xDB, "[": 0xDB, "backslash": 0xDC, "\\": 0xDC,
+    "bracketright": 0xDD, "rightbracket": 0xDD, "]": 0xDD, "quote": 0xDE, "apostrophe": 0xDE, "'": 0xDE,
+    # sound keys (media_control is the usual way, but they work here too)
+    "mute": 0xAD, "volumedown": 0xAE, "volumeup": 0xAF,
+    "nexttrack": 0xB0, "previoustrack": 0xB1, "stopmedia": 0xB2, "playpause": 0xB3,
+    "numpadplus": 0x6B, "numpadminus": 0x6D, "numpadstar": 0x6A, "numpadslash": 0x6F, "numpaddot": 0x6E,
 }
 
 def key_code(name):
     name = name.strip().lower()
     if name in KEY_CODES:
         return KEY_CODES[name]
-    if re.fullmatch(r"f([1-9]|1[0-2])", name):
-        return 0x70 + int(name[1:]) - 1  # F1..F12
+    if re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", name):
+        return 0x70 + int(name[1:]) - 1  # F1..F24
+    if re.fullmatch(r"numpad[0-9]", name):
+        return 0x60 + int(name[-1])
     if re.fullmatch(r"[a-z0-9]", name):
         return ord(name.upper())
     return None
@@ -100,20 +119,28 @@ CLOSING_KEYS = {"ctrl+w", "ctrl+f4", "alt+f4", "ctrl+shift+w"}
 def front_title():
     return win32gui.GetWindowText(win32gui.GetForegroundWindow())
 
-def press_keys(keys):
-    # keys like "ctrl+w", "alt+tab", "win+d"
-    keys = keys.lower().replace(" ", "")
-    codes = [key_code(k) for k in keys.split("+")]
+def press_keys(keys, times=1):
+    # keys like "ctrl+w", "alt+tab", "win+d", "ctrl+`", "ctrl+/", "shift+enter"; times = press it again and again
+    keys = str(keys).lower().strip().replace(" ", "")
+    # "ctrl++" or a bare "+" means the plus key itself, so the last piece is kept when splitting leaves a gap
+    parts = [p for p in keys.split("+") if p]
+    if not parts or keys.endswith("++"):
+        parts.append("=")  # the plus key itself
+    codes = [key_code(k) for k in parts]
     if None in codes or not codes:
         return f"Don't know the keys '{keys}'."
     if keys in CLOSING_KEYS and front_title().startswith(HUD_TITLE):
         # It would close M.I.N.D's own HUD (it once did, on "close the YouTube tab")
         return "Not done: the M.I.N.D HUD is in front. Use tab_action or close_app instead."
-    for c in codes:
-        user32.keybd_event(c, 0, 0, 0)
-    for c in reversed(codes):
-        user32.keybd_event(c, 0, KEY_UP, 0)
-    return f"Pressed {keys}."
+    times = max(1, min(int(times or 1), 50))
+    for n in range(times):
+        for c in codes:
+            user32.keybd_event(c, 0, 0, 0)
+        for c in reversed(codes):
+            user32.keybd_event(c, 0, KEY_UP, 0)
+        if n + 1 < times:
+            time.sleep(0.03)
+    return f"Pressed {keys}." + (f" {times} times." if times > 1 else "")
 
 # ---------- Browser tabs ----------
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera", "chromium", "firefox-esr", "firefox-bin"}

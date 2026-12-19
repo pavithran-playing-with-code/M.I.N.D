@@ -1,5 +1,5 @@
 {
-  "version": 55,
+  "version": 56,
   "date": "2026-12-19",
-  "notes": "Each app in the reactor's hover card now has its own play / pause button, and a paused app keeps its row."
+  "notes": "Change how the HUD looks without opening the Control Center: a Look strip at the top and a gear on every card. Any keyboard shortcut now works (ctrl+/, the terminal shortcut, the numpad), and you can ask for a key again and again."
 }

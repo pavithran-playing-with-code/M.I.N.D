@@ -1287,8 +1287,11 @@ TOOLS = [
          ["url"], url=text(""), account=text("")),
     tool("type_text", "Type into the app in front. After opening an app, wait ~3s.",
          ["text"], text=text(""), wait_seconds=number(""), press_enter=BOOL),
-    tool("press_keys", "Keyboard shortcut in the app in front, e.g. ctrl+t, alt+tab, win+d, ctrl+s.",
-         ["keys"], keys=text("")),
+    tool("press_keys", "ANY keyboard shortcut in the app in front: ctrl+c, ctrl+v, shift+enter, alt+tab, win+d, "
+         "ctrl+shift+p, ctrl+/, ctrl+` , F5, pageup, numpad1. Names: ctrl shift alt win enter tab esc space "
+         "backspace delete insert arrows home end pageup pagedown F1-F24, punctuation by its symbol. "
+         "times = press it again and again (e.g. down 5 times).",
+         ["keys"], keys=text(""), times=number("")),
     tool("floating_window", "Floating reactor: show/hide/move (corner or nudge a side; far=a lot). size: bigger, smaller or a percent 50-200.", ["action"], action=text("", ["show", "hide", "move"]),
          position=text("", ["top-left", "top-right", "bottom-left", "bottom-right", "up", "down", "left", "right"]),
          far=BOOL, size=text("")),

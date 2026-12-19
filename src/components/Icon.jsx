@@ -56,6 +56,7 @@ const PATHS = {
   arrow: 'M4 12l16-8-6 16-3-7z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   add: 'M12 5v14M5 12h14',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
 }
 
 export default function Icon({ name, size = 22 }) {

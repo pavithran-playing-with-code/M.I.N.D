@@ -7,8 +7,9 @@
 // While you drag, only the graphics card works (it moves a ready-made picture), so it stays smooth.
 // All of it is kept by the backend (workspace.py), so it stays after closing.
 // Places and sizes are shares of the screen (0 to 1), so they fit any window size.
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import Icon from './Icon.jsx'
 
 const HANDLES = '.card, .panel-head, .holo-head, .screen-head, .brand, .clock-face'
 const EDGE_DROP = 22    // dropped this close to a screen edge (px): becomes an edge icon
@@ -69,10 +70,11 @@ function endDrag() {
   }
 }
 
-export function Widget({ id, place, z, bare, grid = 16, noDock, noVortex, dropToStrip, onVortex, onDouble, zoomExtra = 1, scaleFrom, children, onChange, onCommit, onFront, onResizing }) {
+export function Widget({ id, place, z, bare, grid = 16, noDock, noVortex, dropToStrip, onVortex, onDouble, zoomExtra = 1, scaleFrom, children, menu, onChange, onCommit, onFront, onResizing }) {
   const [live, setLive] = useState(null)  // while resizing, only this widget redraws (the layout saves on letting go)
   const [flying, setFlying] = useState(null)  // it's flying into an icon or the void: { x, y, spin }
   const [moving, setMoving] = useState(false)
+  const [menuUp, setMenuUp] = useState(false)   // its gear menu is open: the card comes above the others
   const box = useRef(null)
   const now = live || place
   const snapX = (share) => (Math.round((share * innerWidth) / grid) * grid) / innerWidth
@@ -200,9 +202,7 @@ export function Widget({ id, place, z, bare, grid = 16, noDock, noVortex, dropTo
     if (event.target.closest(HANDLES)) beginMove(event)
   }
 
-  function double(event) {
-    if (event.target.closest('button, input, a, select, textarea') || !event.target.closest(HANDLES)) return
-    if (onDouble) { onDouble(); return }
+  function sendToEdge() {
     if (noDock) return
     // Back to its own icon spot, wherever you've put the card in the meantime (only a new spot if it never had one)
     if (place.edge && place.pos != null) {
@@ -215,8 +215,20 @@ export function Widget({ id, place, z, bare, grid = 16, noDock, noVortex, dropTo
     dockAt(place, nearestEdge(x, y), x, y)
   }
 
+  function double(event) {
+    if (event.target.closest('button, input, a, select, textarea') || !event.target.closest(HANDLES)) return
+    if (onDouble) { onDouble(); return }
+    sendToEdge()
+  }
+
+  // The gear on the card: its own options, without opening the Control Center
+  function hide() {
+    if (onVortex) onVortex()
+    else onCommit(id, { ...place, mode: 'hidden' })
+  }
+
   const scale = scaleFrom ? Math.max(0.55, Math.min(1.8, (now.w * innerWidth) / scaleFrom)) * zoomExtra : zoomExtra
-  const style = { left: `${now.x * 100}%`, top: `${now.y * 100}%`, width: `${now.w * 100}%`, height: `${now.h * 100}%`, zIndex: moving ? 800 : z }
+  const style = { left: `${now.x * 100}%`, top: `${now.y * 100}%`, width: `${now.w * 100}%`, height: `${now.h * 100}%`, zIndex: moving ? 800 : menuUp ? 870 : z }
   if (flying) {
     style.transform = `translate(${flying.x}px, ${flying.y}px) scale(0.06) rotate(${flying.spin}deg)`
     style.opacity = 0.2
@@ -225,6 +237,9 @@ export function Widget({ id, place, z, bare, grid = 16, noDock, noVortex, dropTo
   return (
     <div ref={box} data-widget={id} className={`w ${bare ? 'bare' : ''} ${moving ? 'moving' : ''} ${flying ? 'flying' : ''}`} onPointerDown={down} onDoubleClick={double} style={style}>
       <div className="w-body" style={scale !== 1 ? { zoom: scale } : undefined}>{children}</div>
+      {menu && !moving && !flying && (
+        <CardMenu id={id} rows={menu} canDock={!noDock} onEdge={sendToEdge} onHide={hide} onOpen={setMenuUp} />
+      )}
       {SIDES.map((side) => (
         <div key={side} className={`w-side side-${side}`} onPointerDown={(e) => { e.stopPropagation(); onFront(id); beginResize(e, side) }} />
       ))}
@@ -288,3 +303,41 @@ export const DockIcon = memo(function DockIcon({ id, place, icon, z, peek, onOpe
     </>
   )
 })
+
+// The gear that shows when your mouse is on a card. Click it for that card's own options.
+// (Widget's drag and double-click already ignore buttons, so nothing here starts a drag.)
+function CardMenu({ id, rows, canDock, onEdge, onHide, onOpen }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef(null)
+  useEffect(() => { onOpen(open) }, [open, onOpen])
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false) }
+    const key = (e) => { if (e.key === 'Escape') setOpen(false) }
+    addEventListener('pointerdown', away)
+    addEventListener('keydown', key)
+    return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', key) }
+  }, [open])
+
+  const all = [
+    ...(rows || []),
+    ...(canDock ? [{ icon: 'tuck', name: 'Send it to the edge', run: onEdge }] : []),
+    { icon: 'eye', name: 'Hide this card', run: onHide },
+  ]
+  return (
+    <div className={`qc-card ${open ? 'open' : ''}`} ref={box}>
+      <button className="qc-gear" aria-label={`${id} options`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon name="gear" size={13} />
+      </button>
+      {open && (
+        <div className="qc-menu">
+          {all.map((row) => (
+            <button key={row.name} className={row.now ? 'now' : ''} onClick={() => { row.run(); if (!row.stay) setOpen(false) }}>
+              <Icon name={row.icon} size={13} />{row.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,5 +1,5 @@
 {
-  "version": 56,
-  "date": "2026-12-19",
-  "notes": "Change how the HUD looks without opening the Control Center: a Look strip at the top and a gear on every card. Any keyboard shortcut now works (ctrl+/, the terminal shortcut, the numpad), and you can ask for a key again and again."
+  "version": 57,
+  "date": "2026-12-21",
+  "notes": "Fixed the floating circle's volume and brightness freezing: one wedged Windows call used to hang the whole control card."
 }

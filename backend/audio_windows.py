@@ -1,6 +1,8 @@
 # Which apps are making sound right now (the Windows volume mixer, read with comtypes)
 # Used to know when a quietly opened song has really started playing.
 import ctypes
+import threading
+import time
 from ctypes import POINTER, c_float, c_int, c_void_p, c_wchar_p, HRESULT
 from ctypes.wintypes import DWORD
 import comtypes
@@ -298,15 +300,45 @@ def media_process(app_id):
     name = str(app_id).lower().rsplit("\\", 1)[-1]
     return name if name.endswith(".exe") else ""
 
-def media_sessions():
-    # [(process name, session, playing?)] for every app Windows knows is playing or paused something
+MEDIA_WAIT = 1.5     # seconds to wait for Windows to say what is playing
+MEDIA_REST = 600     # if it never answers, stop asking for this long
+media_rest = {"until": 0.0}
+
+def windows_sessions(wait=MEDIA_WAIT):
+    # Windows' own "what is playing" service sometimes NEVER answers (seen 2026-12-21: request_async
+    # hung for good, and with it the reactor's whole control thread, so volume and brightness went dead).
+    # So it is asked in a side thread we can simply walk away from, and then left alone for a while.
     import asyncio
-    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
-    async def ask():
-        manager = await Manager.request_async()
-        return list(manager.get_sessions())
+    answer = {}
+
+    def ask_windows():
+        try:
+            from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+
+            async def ask():
+                manager = await Manager.request_async()
+                return list(manager.get_sessions())
+            answer["sessions"] = asyncio.run(ask())
+        except Exception as e:
+            answer["error"] = str(e)[:100]
+    thread = threading.Thread(target=ask_windows, daemon=True)
+    thread.start()
+    thread.join(wait)
+    if "sessions" in answer:
+        media_rest["until"] = 0.0
+        return answer["sessions"]
+    if "error" in answer:
+        raise RuntimeError(answer["error"])
+    media_rest["until"] = time.time() + MEDIA_REST
+    print("Windows didn't say what's playing; leaving the play buttons for a few minutes.")
+    return []
+
+def media_sessions(force=False):
+    # [(process name, session, playing?)] for every app Windows knows is playing or paused something
+    if not force and time.time() < media_rest["until"]:
+        return []
     found = []
-    for session in asyncio.run(ask()):
+    for session in windows_sessions(3.0 if force else MEDIA_WAIT):
         name = media_process(session.source_app_user_model_id)
         if name:
             found.append((name, session, int(session.get_playback_info().playback_status) == 4))  # 4 = playing
@@ -328,12 +360,16 @@ def play_pause_app(name):
     # Play / pause just that app. A playing one is paused first (that is what you mean when you press it).
     import asyncio
     try:
-        mine = [(session, playing) for process, session, playing in media_sessions() if process == name]
+        # (force: you just pressed the button, so it is worth waiting a little longer for Windows)
+        mine = [(session, playing) for process, session, playing in media_sessions(force=True) if process == name]
         if not mine:
             return False
         session, playing = next((m for m in mine if m[1]), mine[0])
-        asyncio.run(_toggle(session))
-        return True
+        done = []
+        pressing = threading.Thread(target=lambda: done.append(asyncio.run(_toggle(session))), daemon=True)
+        pressing.start()
+        pressing.join(3.0)
+        return bool(done)
     except Exception as e:
         print("Couldn't play/pause", name + ":", str(e)[:100])
         return False

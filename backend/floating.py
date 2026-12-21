@@ -804,13 +804,34 @@ def read_controls():
     from memory import profile
     controls["voice"] = int(profile.get("voice_volume", 100))
 
+reading = {"busy": False}
+
+def read_controls_soon(wait=4.0):
+    # Reading is the slow half (brightness takes ~1 s, and Windows' "what's playing" once hung for good).
+    # It happens in its own thread, so a slow read can never stop a volume or brightness change again.
+    if reading["busy"]:
+        return
+    done = threading.Event()
+
+    def run():
+        reading["busy"] = True
+        try:
+            read_controls()
+        except Exception as e:
+            print("Reactor controls (reading):", str(e)[:100])
+        finally:
+            reading["busy"] = False
+            done.set()
+    threading.Thread(target=run, daemon=True).start()
+    done.wait(wait)
+
 def control_worker():
     # Applies the newest value of each control (dragging sends many: only the last one matters), then re-reads
     import audio
     import brightness
     import settings
     try:
-        read_controls()  # (ready before the first hover, so it shows volume AND brightness at once)
+        read_controls_soon()  # (ready before the first hover, so it shows volume AND brightness at once)
     except Exception:
         pass
     while True:
@@ -840,7 +861,7 @@ def control_worker():
             if any(k in newest for k in ("mute", "mic", "refresh")) or not control_asks.qsize():
                 if any(n.startswith("play:") for n in newest):
                     time.sleep(0.25)  # (give the app a moment to really start or stop)
-                read_controls()
+                read_controls_soon()
                 redraw_controls()
         except Exception as e:
             print("Reactor controls:", str(e)[:100])

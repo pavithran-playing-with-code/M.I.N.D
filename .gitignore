@@ -68,6 +68,15 @@ backend/update_download/
 backend/phone_notices.json
 backend/my_notes.json
 
-# (dist is part of a release)
+# the Android app's build leftovers (the APK is made fresh on each laptop)
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+backend/app/
+
+# (dist and the phone app are part of a release)
 !dist
 !dist/**
+!backend/app
+!backend/app/**

@@ -1,5 +1,5 @@
 {
-  "version": 57,
-  "date": "2026-12-21",
-  "notes": "Fixed the floating circle's volume and brightness freezing: one wedged Windows call used to hang the whole control card."
+  "version": 58,
+  "date": "2026-12-25",
+  "notes": "The M.I.N.D phone app for Android: instant alerts over its own line, QR setup, Android fingerprint"
 }

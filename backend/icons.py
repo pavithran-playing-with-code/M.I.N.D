@@ -92,6 +92,38 @@ def make_all():
         pictures = [designs.app_icon(s, on=on) for s, _ in sizes]  # (same look as the phone app)
         pictures[-1].save(os.path.join(ICONS, name), sizes=sizes, append_images=pictures[:-1])
 
+# The Android app's own icon, from the same drawing (Android masks it into its own shape,
+# so the picture goes in a "foreground" layer with room around it and a plain dark layer behind)
+SCREENS = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+
+def android(res=None):
+    import designs
+    res = res or os.path.join(ROOT, "android", "app", "src", "main", "res")
+    if not os.path.isdir(os.path.dirname(res)):
+        return  # no Android app in this copy
+    for screen, times in SCREENS.items():
+        folder = os.path.join(res, "mipmap-" + screen)
+        os.makedirs(folder, exist_ok=True)
+        designs.app_icon(int(48 * times)).save(os.path.join(folder, "ic_launcher.png"))
+        designs.app_icon(int(48 * times)).save(os.path.join(folder, "ic_launcher_round.png"))
+        # the layer Android shows inside its shape: 108 units wide, the picture inside the middle 72
+        designs.app_icon(int(108 * times), safe=0.62, tile=False).save(os.path.join(folder, "ic_launcher_fg.png"))
+    anydpi = os.path.join(res, "mipmap-anydpi-v26")
+    os.makedirs(anydpi, exist_ok=True)
+    shape = ('<?xml version="1.0" encoding="utf-8"?>\n'
+             '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+             '    <background android:drawable="@color/icon_back" />\n'
+             '    <foreground android:drawable="@mipmap/ic_launcher_fg" />\n'
+             '</adaptive-icon>\n')
+    for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        with open(os.path.join(anydpi, name), "w", encoding="utf-8") as f:
+            f.write(shape)
+    values = os.path.join(res, "values")
+    os.makedirs(values, exist_ok=True)
+    with open(os.path.join(values, "icon.xml"), "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+                '    <color name="icon_back">#%02X%02X%02X</color>\n</resources>\n' % designs.DARK)
+
 def ensure():
     # Makes them if any is missing (a fresh copy of M.I.N.D)
     needed = [os.path.join(ICONS, n) for n in ("app-192.png", "app-512.png", "app-maskable-512.png", "mind_on.ico", "mind_off.ico")]
@@ -100,4 +132,5 @@ def ensure():
 
 if __name__ == "__main__":
     make_all()
+    android()
     print("Made every M.I.N.D icon.")

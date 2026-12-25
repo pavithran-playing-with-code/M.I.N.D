@@ -584,6 +584,13 @@
 <script>
 const $ = (id) => document.getElementById(id)
 let device = localStorage.getItem('mindKey') || ''   // this phone's own long secret key (from pairing)
+// Inside the M.I.N.D app (not the browser), the shell holds a line open to the laptop so alerts
+// arrive in under a second. It needs this phone's key, and nothing else, to open that line.
+const inApp = () => typeof MindApp !== 'undefined'
+function tellTheApp() {
+  try { if (inApp() && device) MindApp.paired(device) } catch (e) {}
+}
+tellTheApp()
 // What every request carries: a 12-hour pass the laptop gave after your fingerprint (kept only while the app is open)
 // The 12-hour pass from your fingerprint is kept on this phone; it's reused if the app was used in the last
 // 30 minutes (a reload or a quick switch to another app doesn't ask again), else the fingerprint is asked
@@ -779,6 +786,7 @@ async function checkMind() {
     if (data.mind_off) { online(true); showOff(true, data.starting); return }
     if (mindIsOff) { showOff(false); say('M.I.N.D is on') }
     online(true); showMind(data.online); wearTheme(data.theme)
+    appLine = !!data.app_line
     $('locked').classList.toggle('hidden', !data.locked)
   } catch (e) { if (e.message !== 'Locked') online(false) }
 }
@@ -786,10 +794,48 @@ $('power').onclick = async () => {
   try { showMind((await (await api('mic', { on: !mindOnline })).json()).online) } catch (e) { say(e.message) }
 }
 
+// ---------- the M.I.N.D app itself ----------
+// Built on your own laptop and downloaded from it: never from a shop, never from the internet.
+let appLine = false   // the laptop says whether the app's instant-alert line is really open
+let appAbout = null
+async function getTheApp() {
+  try {
+    const about = appAbout || await (await api('app_version')).json()
+    if (!about.ready) return toast('No app has been built on your laptop yet', 'info')
+    const size = (about.size / 1024 / 1024).toFixed(1)
+    const file = 'mind-' + about.name + '.apk'
+    if (!(await ask('Get the M.I.N.D app?',
+      '<b>Version ' + about.name + '</b>, ' + size + ' MB, straight from your laptop.<br><br>' +
+      'It saves as <b>' + file + '</b>. Install <i>that</i> file - an older mind.apk may still be '
+      + 'sitting in your Downloads.<br><br>' +
+      'The app keeps a line open to the laptop, so alerts arrive in under a second instead of '
+      + 'waiting for the browser to be woken up.', 'Download'))) return
+    location.href = '/phone/app.apk?k=' + encodeURIComponent(key)  // the pass, like every other download (the pairing key alone is refused)
+    toast('Downloading ' + file + ' - install that one', 'ok')
+  } catch (e) { toast(e.message, 'bad') }
+}
+
+function openTheApp() {
+  // hands the installed app the laptop's address, nothing more (any app could claim this kind of link)
+  location.href = 'mind://setup?a=' + encodeURIComponent(location.origin)
+  setTimeout(() => toast('If nothing opened, the app isn\'t installed yet', 'info'), 2500)
+}
+function openButton() {
+  const b = document.createElement('button'); b.textContent = 'Open'
+  b.onclick = openTheApp
+  return b
+}
+function appButton() {
+  const b = document.createElement('button'); b.textContent = 'Get it'
+  b.onclick = getTheApp
+  return b
+}
+
 // ---------- pairing ----------
 function forgetPairing() {
   device = ''; key = ''
   localStorage.removeItem('mindKey'); localStorage.removeItem('mindPass')
+  try { if (inApp()) MindApp.forgotten() } catch (e) {}
 }
 
 // ---------- fingerprint: each time the app opens, a passkey on this phone unlocks a 12-hour pass ----------
@@ -802,6 +848,15 @@ function lock(note) {
   bootDone()
   show('lock'); $('tabs').classList.add('hidden')
   if (note !== undefined) $('lockNote').textContent = note
+}
+function appFingerprint() {
+  // the shell shows Android's own fingerprint box and calls window.mindFinger(true/false)
+  return new Promise((done) => {
+    let over = false
+    window.mindFinger = (ok) => { if (!over) { over = true; done(!!ok) } }
+    setTimeout(() => window.mindFinger(false), 60000)
+    try { MindApp.fingerprint() } catch (e) { window.mindFinger(false) }
+  })
 }
 let unlocking = false
 async function unlock() {
@@ -820,6 +875,16 @@ async function unlock() {
     // so if the laptop was wrong for a moment, the next open just works
     if (plain.status === 401) { bootDone(); return showPair() }
     if (plain.status === 503 || plain.status === 502 || plain.status === 504) { online(false); return lock('Can\'t reach your laptop right now.') }
+    if (inApp()) {
+      // Android's WebView can't do web passkeys at all, so the app asks Android itself and then
+      // swaps its key for the same 12-hour pass.
+      lock('Touch the fingerprint sensor to open M.I.N.D.')
+      if (!(await appFingerprint())) throw new Error("That didn't work. Tap to try again.")
+      const got = await (await api('app_pass', {}, false, device)).json()
+      key = got.pass; keepPass(key)
+      bootDone(); start(); checkMind()
+      return
+    }
     const res = await api('passkey_start', {}, false, device)
     const { mode, options: o } = await res.json()
     let made
@@ -858,10 +923,11 @@ async function pairWith(code) {
   $('pairError').textContent = ''
   try {
     const res = await fetch('/phone/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, name: navigator.userAgent.match(/\(([^;)]+)/)?.[1] || 'Phone' }) })
+      body: JSON.stringify({ code, app: inApp(), name: navigator.userAgent.match(/\(([^;)]+)/)?.[1] || 'Phone' }) })
     const data = await res.json()
     if (!res.ok) throw new Error(data.detail)
     device = data.key; localStorage.setItem('mindKey', device)
+    tellTheApp()  // (in the app: its alert line can open now)
     unlock()  // first time: set up the fingerprint
   } catch (e) { show('pair'); $('tabs').classList.add('hidden'); $('pairError').textContent = e.message }
 }
@@ -2128,7 +2194,7 @@ const b64 = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g,
 // Remembered on the phone: "off" only when YOU turned notifications off in Controls
 const notifyWantedOff = () => localStorage.getItem('mindNotifyOff') === '1'
 async function checkNotify() {
-  const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  const can = canNotify() && !inApp()   // in the app, alerts come down its own line
   const sw = can ? await navigator.serviceWorker.getRegistration('/phone') : null
   let on = can && Notification.permission === 'granted' && sw && await sw.pushManager.getSubscription()
   if (!on && can && sw && Notification.permission === 'granted' && !notifyWantedOff()) {
@@ -2152,6 +2218,7 @@ $('notifyOn').onclick = async () => {
 }
 async function turnOnNotifications() {
   try {
+    if (!canNotify()) { toast('This phone has no web notifications', 'bad'); return }
     if (await Notification.requestPermission() !== 'granted') { toast('Notifications are blocked in the browser settings', 'bad'); return }
     localStorage.removeItem('mindNotifyOff')
     const sub = await signUp(await navigator.serviceWorker.ready)
@@ -2209,8 +2276,12 @@ $('photoFile').onchange = async () => {
 }
 
 // ---------- Control Center: this phone's switches + the same settings as the HUD's ----------
+const canNotify = () => 'Notification' in window && navigator.serviceWorker && 'PushManager' in window
 async function notificationsOn() {
-  const sw = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/phone') : null
+  // Android's WebView has no web notifications at all - reading Notification.permission there
+  // threw "Notification is not defined" and left the whole Controls page empty
+  if (!canNotify()) return false
+  const sw = await navigator.serviceWorker.getRegistration('/phone')
   return !!(sw && Notification.permission === 'granted' && await sw.pushManager.getSubscription())
 }
 function row(label, hint, control) {
@@ -2267,7 +2338,7 @@ async function loadControls() {
       await api('unpair', {}).catch(() => {}); forgetPairing(); showPair()
     }
     phoneGroup = group('This phone', [
-      row('Notifications', 'Alerts, reminders, "Claude is done"', switchFor(on, async (want) => {
+      ...(inApp() || !canNotify() ? [] : [row('Notifications', 'Alerts, reminders, "Claude is done"', switchFor(on, async (want) => {
         if (want) await turnOnNotifications()
         else {
           const sw = await navigator.serviceWorker.getRegistration('/phone')
@@ -2278,11 +2349,24 @@ async function loadControls() {
           toast('Notifications off')
         }
         loadControls()
-      })),
+      }))]),
+      ...(inApp() ? [row('Instant alerts', appLine
+        ? 'On. The laptop talks straight to this app.'
+        : 'NOT on yet. Allow M.I.N.D to run in the background in your phone settings, then reopen.',
+        (() => { const d = document.createElement('div'); d.className = 'dot' + (appLine ? '' : ' off'); return d })())] : []),
       row('Touchpad speed', 'How fast the pointer moves (Remote tab)', speedSlider()),
       row('Forget this phone', 'Unpair it from the laptop', forget),
+      ...(inApp() ? [] : [
+        row('Get the M.I.N.D app', appAbout && appAbout.ready
+          ? 'Version ' + appAbout.name + ' \u00b7 ' + (appAbout.size / 1048576).toFixed(1) + ' MB \u00b7 saves as mind-' + appAbout.name + '.apk'
+          : 'Instant notifications, no browser in the middle', appButton()),
+        row('Already installed?', 'Opens the app and tells it where your laptop is', openButton()),
+      ]),
     ])
     drawControls((await (await api('settings')).json()).groups)
+    if (!inApp() && !appAbout) {  // which app version is waiting on the laptop
+      try { appAbout = await (await api('app_version')).json(); loadControls() } catch (e) {}
+    }
   } catch (e) { say(e.message) }
 }
 function drawControls(groups) {
@@ -2442,7 +2526,7 @@ function start() {
   show('windows')
   loadShared().catch(() => {})  // (something shared from another app: the Laptop tab asks what to do with it)
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/phone/sw.js', { scope: '/phone' }).then((r) => r.update()).catch(() => {})
+if (navigator.serviceWorker) navigator.serviceWorker.register('/phone/sw.js', { scope: '/phone' }).then((r) => r.update()).catch(() => {})
 // Updates itself: the saved copy opens at once, the laptop's newer version replaces it right away.
 // Busy (a window open, a file going up, typing)? Then a note asks first, so nothing you're doing is lost.
 function busy() {

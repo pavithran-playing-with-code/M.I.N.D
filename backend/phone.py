@@ -128,6 +128,7 @@ def stay_awake():
 class Code(BaseModel):
     code: str = ""
     name: str = "Phone"
+    app: bool = False   # paired from inside the M.I.N.D app, not a browser
 
 CLOSED = ("Pairing is closed. On the laptop say: Mind, let a new phone pair (or Control Center, "
           "Things it tells me, Let a new phone pair). Then try again.")
@@ -182,7 +183,8 @@ def pair(given: Code):
         close_pairing()  # one phone per opening
     key = secrets.token_urlsafe(32)
     devices = load_devices()
-    devices[hashed(key)] = {"name": given.name[:40], "added": time.strftime("%Y-%m-%d %H:%M")}
+    devices[hashed(key)] = {"name": given.name[:40], "added": time.strftime("%Y-%m-%d %H:%M"),
+                            "app": bool(given.app)}
     save_devices(devices)
     print(f"(Phone paired: {given.name[:40]})")
     state.add_message("mind", "Your phone is paired now.")
@@ -269,6 +271,24 @@ def give_pass(device):
     sessions[hashed(token)] = {"device": device, "until": time.time() + PASS_HOURS * 3600}
     write_json(SESSIONS, sessions)
     return token
+
+def paired_app(key):
+    # Was this key given to the M.I.N.D app itself, rather than to a browser?
+    if not key:
+        return False
+    known = load_devices().get(hashed(key))
+    return bool(known and known.get("app"))
+
+@app.post("/phone/api/app_pass")
+def app_pass(x_mind_key: str = Header("")):
+    # Android's WebView cannot do web fingerprints (passkeys) at all - the page shows
+    # "error connecting to the web authentication service". So the M.I.N.D app asks for the fingerprint
+    # ITSELF, with Android's own box, and then swaps its key for the same 12-hour pass.
+    # Only a key that was paired FROM the app counts. A browser has a different key, which is not one
+    # of these, so the browser still has to do the passkey: this opens nothing up for browsers.
+    if not paired_app(x_mind_key):
+        raise HTTPException(401, "Not paired")
+    return {"pass": give_pass(hashed(x_mind_key)), "hours": PASS_HOURS}
 
 def forget_phone(device):
     # Unpairing: its passkey and passes go too
@@ -1087,6 +1107,7 @@ def status(x_mind_key: str = Header("")):
     check(x_mind_key)
     from memory import profile
     return {"online": not state.muted, "status": state.status, "locked": laptop_locked(),
+            "app_line": app_is_listening(),  # is the M.I.N.D app's instant-alert line really open?
             "theme": profile.get("theme", "cyan")}  # (the phone app wears the same colour as the HUD)
 
 class Mic(BaseModel):
@@ -1265,12 +1286,17 @@ def notify(text, title="M.I.N.D", always=False):
     # always: the few that go out anyway: the laptop guard, a security warning, and things you asked the phone for.
     # Switched off, it's still kept in the phone app's 🔔 list, so nothing is lost: the phone just doesn't buzz.
     text = state.readable(text)
-    remember_notice(title, text)
+    at = remember_notice(title, text)
     import settings
     if not always and not settings.on("phone_alerts"):
         return
-    threading.Thread(target=deliver, args=([(time.time(), owner, title, text) for owner in load_subs()],),
-                     daemon=True).start()
+
+    def push_it():
+        deliver([(time.time(), owner, title, text) for owner in load_subs()])
+    # The M.I.N.D app's own line gets it first (under a second). Google's push is only the backstop,
+    # for a phone with the app closed: measured 2026-12-25, it was up to 27 minutes late through Google.
+    if not tell_the_app(title, text, at, missed=push_it):
+        threading.Thread(target=push_it, daemon=True).start()
 
 def deliver(jobs):
     subs, gone = load_subs(), []
@@ -1297,6 +1323,152 @@ def deliver(jobs):
             json.dump(subs, f)
 
 # History: every notification is kept (last NOTICES_KEEP), so a missed or cut-short one can be read in the app
+# ---------- Handing out the app itself ----------
+# The app is built on this laptop (android/, see make_app.py) and handed to the phone from here,
+# never from a shop or the internet. So an update is: build it, and the phone is offered it.
+APP_HERE = os.path.join(BASE_DIR, "app")                      # (git-ignored)
+APP_FILE = os.path.join(APP_HERE, "mind.apk")
+APP_ABOUT = os.path.join(APP_HERE, "mind_app.json")
+
+def app_about():
+    try:
+        with open(APP_ABOUT, encoding="utf-8") as f:
+            about = json.load(f)
+        about["size"] = os.path.getsize(APP_FILE)
+        return about
+    except Exception:
+        return {}
+
+def check_app(key):
+    # The app's own two calls (is there a newer app, give me the app file). The shell has no way to ask
+    # for a fingerprint, so its own key counts; a browser sends its pass as usual.
+    if paired_app(key):
+        return stay_awake()
+    check(key)
+
+@app.get("/phone/api/app_version")
+def app_version(x_mind_key: str = Header("")):
+    # The app asks this when it starts: a bigger "version" here means a newer app is waiting.
+    check_app(x_mind_key)
+    about = app_about()
+    return {"ready": bool(about), "version": about.get("version", 0), "name": about.get("name", ""),
+            "size": about.get("size", 0), "built": about.get("built", "")}
+
+@app.get("/phone/app.apk")
+def app_download(k: str = ""):
+    # The key comes in the address, not a header: Android's own downloader can't send headers.
+    check_app(k)
+    if not os.path.exists(APP_FILE):
+        raise HTTPException(404, "No app has been built on this laptop yet")
+    # the version is in the name: a second download can't be mistaken for the old file in Downloads
+    name = "mind-%s.apk" % (app_about().get("name") or "app")
+    return FileResponse(APP_FILE, media_type="application/vnd.android.package-archive",
+                        filename=name, headers={"Cache-Control": "no-store"})
+
+# ---------- The M.I.N.D app's own line (instant alerts, with nobody in the middle) ----------
+# A web notification travels through Google and then has to wake Chrome up. On a phone that parks
+# Chrome that took up to 27 minutes (measured from the log, 2026-12-25). The app holds this socket
+# open instead, so an alert is on the screen in under a second.
+APP_ACK_WAIT = 8     # seconds for the app to say it really showed one, else Google's push goes out after all
+app_lines = {}       # {line id: (websocket, its event loop)}
+app_waiting = {}     # {alert id: timer that falls back to the push}
+app_lock = threading.Lock()
+
+def app_is_listening():
+    with app_lock:
+        return len(app_lines)
+
+def tell_the_app(title, text, at, missed=None):
+    # Sends one alert down every open app line. False = no app has it, use the push instead.
+    # The app answers {"got": id}; if it doesn't within APP_ACK_WAIT the push goes out anyway, so a
+    # phone that lost signal mid-sentence still gets told (a socket can accept bytes nobody ever reads).
+    with app_lock:
+        lines = list(app_lines.items())
+    if not lines:
+        return False
+    note = secrets.token_hex(8)
+    said = json.dumps({"id": note, "title": title, "text": text, "at": at})
+    try:
+        here = asyncio.get_running_loop()   # notify() can be reached from inside a web request
+    except RuntimeError:
+        here = None                          # (the usual case: an ordinary thread, so we can wait)
+    sent_to = 0
+    for line_id, (ws, loop) in lines:
+        try:
+            sending = asyncio.run_coroutine_threadsafe(ws.send_text(said), loop)
+            if here is not loop:
+                sending.result(3)            # waiting on our own loop would freeze the whole server
+            sent_to += 1
+        except Exception:
+            with app_lock:
+                app_lines.pop(line_id, None)
+    if not sent_to:
+        return False
+
+    def no_answer():
+        with app_lock:
+            app_waiting.pop(note, None)
+        print("(The app never said it showed it: sending it the usual way too)")
+        if missed:
+            missed()
+    timer = threading.Timer(APP_ACK_WAIT, no_answer)
+    timer.daemon = True
+    with app_lock:
+        app_waiting[note] = timer
+    timer.start()
+    return True
+
+def app_showed_it(note, at):
+    # The app says it put the notification on the screen: stop the backstop, and log the real delay.
+    with app_lock:
+        timer = app_waiting.pop(note, None)
+    if not timer:
+        return
+    timer.cancel()
+    took = time.time() - float(at or 0) if at else 0
+    print(f"(The app showed it {took:.1f} s after it was sent)")
+
+@app.websocket("/phone/api/alerts")
+async def alerts_line(ws: WebSocket):
+    # The M.I.N.D app holds this open while it runs. First message: {"key": ..., "since": <time>}.
+    # since = the last alert it saw, so anything that happened while it had no signal comes back at once.
+    await ws.accept()
+    try:
+        hello = json.loads(await ws.receive_text())
+        key = str(hello.get("key", ""))
+        # A background service can't ask for a fingerprint, so the app's own key counts HERE only.
+        # This line just carries alerts; it can't run anything on the laptop.
+        if not (may_use(key) or paired_app(key)):
+            print("(The M.I.N.D app's line was refused: %s)" % why_not(key))
+            await ws.send_text(json.dumps({"error": why_not(key)}))
+            return await close_quietly(ws)
+        since = float(hello.get("since") or 0)
+    except Exception:
+        return await close_quietly(ws)
+    line_id = secrets.token_hex(6)
+    with app_lock:
+        app_lines[line_id] = (ws, asyncio.get_running_loop())
+    print("(The M.I.N.D app is connected: its alerts go straight to it)")
+    try:
+        missed = [n for n in load_notices() if float(n.get("at", 0)) > since][-20:] if since else []
+        await ws.send_text(json.dumps({"ready": True, "missed": missed}))
+        while True:
+            back = await ws.receive_text()
+            try:
+                said = json.loads(back)
+            except Exception:
+                said = {}
+            if "got" in said:
+                app_showed_it(str(said["got"]), said.get("at"))
+            await ws.send_text(json.dumps({"ok": True}))  # (also the keep-alive answer to "ping")
+    except Exception:
+        pass
+    finally:
+        with app_lock:
+            app_lines.pop(line_id, None)
+        print("(The M.I.N.D app's line closed: alerts go the usual way again)")
+    await close_quietly(ws)
+
 NOTICES = os.path.join(BASE_DIR, "phone_notices.json")   # (git-ignored)
 NOTICES_KEEP = 100
 notices_lock = threading.Lock()
@@ -1309,11 +1481,13 @@ def load_notices():
         return []
 
 def remember_notice(title, text):
+    at = time.time()
     with notices_lock:
         items = load_notices()[-(NOTICES_KEEP - 1):]
-        items.append({"at": time.time(), "title": title, "text": text})
+        items.append({"at": at, "title": title, "text": text})
         import memory
         memory.safe_write(NOTICES, json.dumps(items, ensure_ascii=False))
+    return at  # (the app asks for everything after the last one it saw)
 
 class NoteAsk(BaseModel):
     action: str = "add"

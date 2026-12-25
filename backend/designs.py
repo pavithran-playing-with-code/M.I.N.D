@@ -28,12 +28,14 @@ def orbits(big, color, scale=1.0):
             d.ellipse((x - r, y - r, x + r, y + r), fill=color + (int(255 * (1 - j / 10)),))
     return img
 
-def app_icon(size, safe=1.0, on=True):
+def app_icon(size, safe=1.0, on=True, tile=True):
     # A dark rounded tile, the orbits, and the HUD core in the middle
+    # tile=False leaves the background clear (Android cuts its own shape around the picture)
     big = size * 4
     color = CYAN if on else OFF
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    ImageDraw.Draw(img).rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 0.22, fill=DARK + (255,))
+    if tile:
+        ImageDraw.Draw(img).rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 0.22, fill=DARK + (255,))
     img = Image.alpha_composite(img, orbits(big, color, scale=0.98 * safe))
     img = img.resize((size, size), Image.LANCZOS)
     core = hud_core(int(size * 0.62 * safe), on=on)
@@ -43,7 +45,8 @@ def app_icon(size, safe=1.0, on=True):
     fade = fade.filter(ImageFilter.GaussianBlur(core.width * 0.03))
     core.putalpha(Image.composite(core.getchannel("A"), Image.new("L", core.size, 0), fade))
     behind = Image.new("RGBA", core.size, (0, 0, 0, 0))
-    ImageDraw.Draw(behind).ellipse((core.width * 0.06,) * 2 + (core.width * 0.94,) * 2, fill=DARK + (255,))
+    if tile:
+        ImageDraw.Draw(behind).ellipse((core.width * 0.06,) * 2 + (core.width * 0.94,) * 2, fill=DARK + (255,))
     spot = ((size - core.width) // 2, (size - core.height) // 2)
     img.alpha_composite(behind.filter(ImageFilter.GaussianBlur(core.width * 0.02)), spot)
     img.alpha_composite(core, spot)

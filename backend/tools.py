@@ -419,9 +419,25 @@ def song_tab():
 # shift+. / shift+, = faster / slower, c = subtitles, f = full screen
 SHIFT, DOT, COMMA = 0x10, 0xBE, 0xBC
 
+def full_screen_window():
+    # "Make YouTube full screen" with no video playing means the browser WINDOW (F11).
+    # (It used to answer "No song or video is open. Nothing was done." twice, 2026-12-25 8:11 PM.)
+    hwnd = browser_window()
+    if not hwnd:
+        return "No browser window is open."
+    if pc.win32gui.GetForegroundWindow() != hwnd:
+        pc.bring_to_front(hwnd)
+        time.sleep(0.3)
+    if pc.win32gui.GetForegroundWindow() != hwnd:
+        return "Not done: the browser didn't come to the front."
+    pc.press_keys("f11")
+    return "Switched full screen for the browser window."
+
 def youtube_keys(action, seconds=0):
     found = song_tab()
     if isinstance(found, str):
+        if action == "fullscreen":
+            return full_screen_window()  # no video: they mean the window itself
         return found + " Nothing was done."
     hwnd, tab, title, _ = found
     before = pc.win32gui.GetForegroundWindow()

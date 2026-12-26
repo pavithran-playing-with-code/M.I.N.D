@@ -259,5 +259,18 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun isApp(): Boolean = true
+
+        /** Which app this is, so its own Controls can say "up to date" or offer the newer one. */
+        @JavascriptInterface
+        fun version(): String = try {
+            val got = packageManager.getPackageInfo(packageName, 0)
+            got.longVersionCode.toString() + "|" + (got.versionName ?: "")
+        } catch (e: Exception) { "0|" }
+
+        /** The Update button in Controls: fetch the newer app from the laptop and hand it to Android. */
+        @JavascriptInterface
+        fun update() {
+            runOnUiThread { Upgrade.fetchAndOffer(this@MainActivity) }
+        }
     }
 }

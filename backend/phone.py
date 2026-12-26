@@ -311,7 +311,16 @@ def page(request: Request):
         page_opens[:] = [t for t in page_opens if now - t < 25] + [now]
         if len(page_opens) > 3:
             status = 429
-    return FileResponse(PAGE, status_code=status, headers={"Cache-Control": "no-store"})
+    # The page is 158 KB and it was marked "no-store", so EVERY open and every switch back to the app
+    # downloaded all of it again through Tailscale's relay in Paris (he, 2026-12-26: "very very fucking
+    # slow... after loading it's loading again"). Now it carries a tag: the phone still asks every time,
+    # but when nothing changed the answer is an empty 304 instead of 158 KB.
+    stamp = os.stat(PAGE)
+    tag = '"%x-%x"' % (int(stamp.st_mtime), stamp.st_size)
+    fresh = {"Cache-Control": "no-cache", "ETag": tag}
+    if status == 200 and request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers=fresh)
+    return FileResponse(PAGE, status_code=status, headers=fresh)
 
 SERVICE_WORKER = """
 // Keeps a copy of the phone page, so it still opens (and says the laptop can't be reached) when the laptop is off
@@ -1106,8 +1115,10 @@ def unpair(x_mind_key: str = Header("")):
 def status(x_mind_key: str = Header("")):
     check(x_mind_key)
     from memory import profile
+    import updater
     return {"online": not state.muted, "status": state.status, "locked": laptop_locked(),
             "app_line": app_is_listening(),  # is the M.I.N.D app's instant-alert line really open?
+            "version": updater.status(),     # M.I.N.D's version, and which app the laptop has waiting
             "theme": profile.get("theme", "cyan")}  # (the phone app wears the same colour as the HUD)
 
 class Mic(BaseModel):
@@ -1371,6 +1382,7 @@ def app_download(k: str = ""):
 # open instead, so an alert is on the screen in under a second.
 APP_ACK_WAIT = 8     # seconds for the app to say it really showed one, else Google's push goes out after all
 app_lines = {}       # {line id: (websocket, its event loop)}
+app_who = {}         # {line id: which phone} - one phone keeps one line, never two
 app_waiting = {}     # {alert id: timer that falls back to the push}
 app_lock = threading.Lock()
 
@@ -1446,9 +1458,20 @@ async def alerts_line(ws: WebSocket):
     except Exception:
         return await close_quietly(ws)
     line_id = secrets.token_hex(6)
+    older = []
     with app_lock:
+        older = [(i, w) for i, (w, _) in app_lines.items() if app_who.get(i) == hashed(key)]
         app_lines[line_id] = (ws, asyncio.get_running_loop())
-    print("(The M.I.N.D app is connected: its alerts go straight to it)")
+        app_who[line_id] = hashed(key)
+    for i, old_ws in older:   # the same phone opened a new line: drop the stale one
+        with app_lock:
+            app_lines.pop(i, None)
+            app_who.pop(i, None)
+        await close_quietly(old_ws)
+        print("(The M.I.N.D app opened a second line: the older one was dropped)")
+    which = str(hello.get("app") or "")
+    print("(The M.I.N.D app is connected%s: its alerts go straight to it)"
+          % (" (version %s)" % which if which else " (an old version: it doesn't say which)"))
     try:
         missed = [n for n in load_notices() if float(n.get("at", 0)) > since][-20:] if since else []
         await ws.send_text(json.dumps({"ready": True, "missed": missed}))
@@ -1466,6 +1489,7 @@ async def alerts_line(ws: WebSocket):
     finally:
         with app_lock:
             app_lines.pop(line_id, None)
+            app_who.pop(line_id, None)
         print("(The M.I.N.D app's line closed: alerts go the usual way again)")
     await close_quietly(ws)
 
@@ -1520,7 +1544,9 @@ def retry_waiting():
         deliver(jobs)
 
 def connected():
-    return bool(load_subs())
+    # Either road counts: the M.I.N.D app's own line, or a browser signed up for web push.
+    # (With the app installed and the browser gone, this used to say "no notifications on yet".)
+    return bool(load_subs()) or app_is_listening()
 
 # ---------- The inbox: things M.I.N.D sends you (a text, a screenshot, a file), in the Mind tab ----------
 INBOX = os.path.join(BASE_DIR, "phone_inbox")   # (git-ignored; the last INBOX_KEEP are kept)

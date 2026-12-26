@@ -35,6 +35,34 @@ const GESTURE_LIST = [
   ['window', 'F11', 'Jarvis mode: full screen. F11 again to come back'],
 ]
 
+// "Am I on the latest?" - he asked (2026-12-25) to always see this without hunting for it.
+// Friends get an Update button here; the owner's own copy says whether friends have his changes yet.
+function Version() {
+  const [v, setV] = useState(null)
+  const [busy, setBusy] = useState('')
+  useEffect(() => { fetch('/api/version').then((r) => r.json()).then(setV).catch(() => {}) }, [])
+  if (!v) return null
+  const { mind, app } = v
+  const waiting = !!mind.newer
+  return (
+    <div className={`cc-version ${waiting ? 'new' : ''}`}>
+      <Icon name={waiting ? 'sparkles' : 'shield'} size={16} />
+      <span className="cc-version-words">
+        <b>{mind.words}</b>
+        {app.name && <small>Phone app {app.name} ready on this laptop</small>}
+      </span>
+      {waiting && (
+        <button className="cc-version-go" disabled={!!busy}
+          onClick={async () => {
+            setBusy('Updating…')
+            const r = await post('/api/command', { text: 'update yourself now' }).catch(() => null)
+            setBusy(r ? 'Updating… M.I.N.D will restart' : "Couldn't start the update")
+          }}>{busy || `Update to ${mind.newer}`}</button>
+      )}
+    </div>
+  )
+}
+
 // One setting
 function Tile({ item, onChange }) {
   const { key, label, hint, kind, value, options, low, high } = item
@@ -193,6 +221,7 @@ export default function Controls({ layout, onLayout, onClose, desktop }) {
               </button>
             ))}
           </div>
+          <Version />
         </nav>
 
         <main className="cc-main">

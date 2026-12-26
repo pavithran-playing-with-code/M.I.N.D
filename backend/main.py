@@ -401,6 +401,22 @@ def say_it_again(text, match, strict):
     state.read_now = time.time()  # (the reactor keeps it up long enough to read)
     print("(Showed him 'say it again?': his voice, but Whisper lost the word 'mind')")
 
+# A short, plain "Mind, <do this>" that the ears are sure about. The live brain sometimes decides a
+# real command was room talk and says nothing ("Mind, open Chrome" 1:05 PM and "Mind, open dchat"
+# 8:07 PM, both on 2026-12-25); for THESE it isn't allowed to. Kept narrow on purpose: measured on a
+# week of the log, it rescues the real commands and still leaves 11 of 12 room-talk wakes blocked.
+NOT_A_COMMAND = ("you", "i", "we", "they", "he", "she", "it", "me", "my", "your", "u")
+
+def plain_command(text):
+    text = str(text or "").strip()
+    if not re.match(r"^(hey |hi |ok )?mind\b", text, re.I):
+        return False
+    rest = re.sub(r"^(hey |hi |ok )?mind\b[ ,.]*", "", text, flags=re.I)
+    words = re.findall(r"[\w']+", rest)
+    if not 1 <= len(words) <= 4 or re.search(r"\bmind\b", rest, re.I):
+        return False   # long or rambling: that is how the room sounds
+    return words[0].lower() not in NOT_A_COMMAND   # "Mind, you can see the" is not an order
+
 def command_from(sound, strict=False):
     # What you said after "mind". None = not said to M.I.N.D (ignore it), "" = only "mind" was said.
     # strict (on a call): only a clear "Mind, ..." in the words counts, none of the loose guesses below
@@ -794,7 +810,8 @@ while running:
             # M.I.N.D Live: the real talking brain gets what you just said (as sound: it hears it better
             # than Whisper's text) and the talk goes on naturally. The old way below is only the backup
             # (no Live window, or Live switched off with profile "live": false).
-            if profile.get("live", True) and live_brain.wake(sound if text else b"", "" if text else "Hey Mind"):
+            if profile.get("live", True) and live_brain.wake(sound if text else b"", "" if text else "Hey Mind",
+                                                             sure=plain_command(text)):
                 continue
             if not text:
                 # Just "hey mind": ask, then take one command without needing "mind" again

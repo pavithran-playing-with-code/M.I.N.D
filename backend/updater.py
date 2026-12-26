@@ -65,6 +65,69 @@ def check(force=False):
     found.update(version=None, notes="")
     return None
 
+def git_count():
+    # The owner's own copy has no version.json: its version is how many commits it has
+    try:
+        out = subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=ROOT, capture_output=True,
+                             text=True, timeout=4, creationflags=NO_WINDOW).stdout.strip()
+        return int(out) if out.isdigit() else 0
+    except Exception:
+        return 0
+
+RELEASE_COPY = os.path.join(os.environ.get("LOCALAPPDATA", ""), "MIND-release", "public", "version.json")
+
+def released():
+    # The owner only: the version his friends actually have (written by release.py)
+    try:
+        with open(RELEASE_COPY, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def ahead_by(commit):
+    # How many of his commits came after the one that was released
+    if not commit:
+        return 0
+    try:
+        out = subprocess.run(["git", "rev-list", "--count", f"{commit}..HEAD"], cwd=ROOT, capture_output=True,
+                             text=True, timeout=4, creationflags=NO_WINDOW).stdout.strip()
+        return int(out) if out.isdigit() else 0
+    except Exception:
+        return 0
+
+def status():
+    # One honest answer for every screen: which version is running, and is a newer one waiting.
+    # (He asked on 2026-12-25 to always see "up to date or not", on the HUD and on the phone.)
+    dev = is_dev_copy()
+    if dev:
+        # His own copy IS where updates come from: the useful fact is whether friends have this yet.
+        out = released()
+        now, ahead = int(out.get("version", 0)), ahead_by(out.get("from"))
+        words = (f"Version {now} is out" if now else "Not released yet")
+        if ahead:
+            words += f" \u00b7 {ahead} change{'s' if ahead > 1 else ''} not released yet"
+        elif now and out.get("from"):
+            words += " \u00b7 friends have everything"   # (only sayable once a release recorded its commit)
+        mind = {"version": now, "newer": None, "notes": out.get("notes", ""), "dev": True,
+                "ahead": ahead, "checked": found["checked"], "words": words}
+    else:
+        now = int(local().get("version", 0))
+        newer = found["version"]
+        mind = {"version": now, "newer": newer, "notes": found["notes"] if newer else "",
+                "dev": False, "ahead": 0, "checked": found["checked"],
+                "words": f"Version {now} \u00b7 " + (f"version {newer} is ready" if newer else "up to date")}
+    app = {}
+    try:
+        import phone
+        about = phone.app_about()
+        if about.get("name"):
+            # (what the PHONE has is only known on the phone: its own Controls compares it with this)
+            app = {"version": int(about.get("version", 0)), "name": about.get("name", ""),
+                   "built": about.get("built", "")}
+    except Exception:
+        pass
+    return {"mind": mind, "app": app}
+
 REMIND_HOURS = 6  # not updated yet: said again this often (not at night), until they update
 
 def free_moment():

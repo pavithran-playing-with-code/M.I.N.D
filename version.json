@@ -1,5 +1,6 @@
 {
-  "version": 58,
-  "date": "2026-12-25",
-  "notes": "The M.I.N.D phone app for Android: instant alerts over its own line, QR setup, Android fingerprint"
+  "version": 59,
+  "date": "2026-12-26",
+  "notes": "Phone app: the notification history (bell) is in the header now, left of the Online tag. Plus everything from 25-26 Dec: two lost voice commands fixed, YouTube full screen, no more Connected notifications, the app loads far faster, and every screen shows which version you are on.",
+  "from": "60d1f72ec5f37e36b3bcfe130d6019c2c678563e"
 }

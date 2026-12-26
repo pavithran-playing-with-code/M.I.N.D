@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 class MindService : Service() {
 
     companion object {
-        const val LIVE = "mind_live"        // the quiet "connected" line that keeps us alive
+        const val LIVE = "mind_live2"       // the quiet line that keeps us alive (v2: silent, fixed words)
         const val ALERTS = "mind_alerts"    // the ones you actually want to see
         private const val ME = 1
 
@@ -43,6 +43,7 @@ class MindService : Service() {
     private var wanted = true
     private var tries = 0
     private var shownAlerts = 0
+    private var toldUnpaired = false   // say "not paired" once, not once per retry
     private val client = OkHttpClient.Builder()
         .pingInterval(25, TimeUnit.SECONDS)      // keeps the line alive through phone networks
         .readTimeout(0, TimeUnit.MILLISECONDS)   // (it is meant to stay silent for hours)
@@ -50,10 +51,15 @@ class MindService : Service() {
 
     override fun onBind(p: Intent?): IBinder? = null
 
+    private fun myVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) { "?" }
+
     override fun onCreate() {
         super.onCreate()
         makeChannels()
-        startForeground(ME, livePost("Connecting to your laptop…"))
+        startForeground(ME, livePost())
+        // (livePost asks Android to defer it: a short-lived restart then shows nothing at all)
         connect()
     }
 
@@ -76,7 +82,7 @@ class MindService : Service() {
         val address = Vault.get(this, "address")
         val key = Vault.get(this, "key")
         if (address.isEmpty() || key.isEmpty()) {
-            tell("Not paired yet - open the app")
+            if (!toldUnpaired) { toldUnpaired = true; show("M.I.N.D", "Not paired yet - open the app", 0.0) }
             return
         }
         val url = address.replace("https://", "wss://").replace("http://", "ws://")
@@ -86,14 +92,18 @@ class MindService : Service() {
 
             override fun onOpen(ws: WebSocket, response: Response) {
                 tries = 0
-                ws.send(JSONObject().put("key", key).put("since", Vault.seen(this@MindService)).toString())
-                tell("Connected")
+                // the version too: the laptop's log then SAYS which app is talking, instead of me guessing
+                ws.send(JSONObject().put("key", key).put("since", Vault.seen(this@MindService))
+                    .put("app", myVersion()).toString())
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
                 val said = try { JSONObject(text) } catch (e: Exception) { return }
                 when {
-                    said.has("error") -> tell("Pair again: " + said.optString("error"))
+                    said.has("error") -> if (!toldUnpaired) {
+                        toldUnpaired = true
+                        show("M.I.N.D", "Pair again: " + said.optString("error"), 0.0)
+                    }
                     said.has("missed") -> {
                         // what happened while the phone had no signal
                         val missed = said.optJSONArray("missed") ?: return
@@ -112,8 +122,7 @@ class MindService : Service() {
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                 socket = null
-                tell("Reconnecting…")
-                again()
+                again()   // quietly: he does not want a notification per retry
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
@@ -134,8 +143,10 @@ class MindService : Service() {
 
     private fun makeChannels() {
         val boss = getSystemService(NotificationManager::class.java)
-        val quiet = NotificationChannel(LIVE, "Connected to your laptop", NotificationManager.IMPORTANCE_LOW)
-        quiet.description = "The line that makes alerts instant. Keep it on."
+        try { boss.deleteNotificationChannel("mind_live") } catch (e: Exception) {}  // the old noisy one
+        val quiet = NotificationChannel(LIVE, "Running in the background", NotificationManager.IMPORTANCE_MIN)
+        quiet.description = "What keeps alerts instant. Android makes this one show. Keep it on."
+        quiet.setShowBadge(false)
         val loud = NotificationChannel(ALERTS, "Alerts from M.I.N.D", NotificationManager.IMPORTANCE_HIGH)
         loud.description = "Claude is done, reminders, battery, notes."
         loud.enableVibration(true)
@@ -149,19 +160,22 @@ class MindService : Service() {
         return PendingIntent.getActivity(this, 0, go, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun livePost(words: String): Notification =
+    // Android makes us keep ONE notification on screen while the service runs. Its words never change:
+    // "Connected" / "Reconnecting..." used to be written into it on every retry, and this phone showed
+    // each rewrite as a fresh notification (his words, 2026-12-25: "so many unwanted notifications").
+    private fun livePost(): Notification =
         NotificationCompat.Builder(this, LIVE)
             .setContentTitle("M.I.N.D")
-            .setContentText(words)
+            .setContentText("Alerts are on")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openApp())
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .build()
-
-    private fun tell(words: String) {
-        getSystemService(NotificationManager::class.java).notify(ME, livePost(words))
-    }
 
     private fun show(title: String, text: String, at: Double) {
         shownAlerts += 1

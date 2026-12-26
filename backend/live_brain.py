@@ -617,7 +617,7 @@ def warm():
 
 speed = {}  # one talk's timing: when they stopped talking, when Whisper was done (main.py sets these)
 
-def wake(sound=b"", text="", idle=None, typed=False, unclear=False):
+def wake(sound=b"", text="", idle=None, typed=False, unclear=False, sure=False):
     # Called from main.py when the old ears heard "Mind": start a talk with what was just said
     # (the recording, so "Mind, play X" in one breath works). Waits until Google answered the call.
     # Returns False if Live isn't ready or couldn't connect: then the backup brain takes this command.
@@ -627,7 +627,7 @@ def wake(sound=b"", text="", idle=None, typed=False, unclear=False):
         speed.clear()  # (typed or announced: no "you stopped talking" to time from)
     state.live = True  # right away, so the old ears don't grab the mic meanwhile
     connected = threading.Event()
-    loop.call_soon_threadsafe(page.start, sound, text, connected, idle, typed, unclear)
+    loop.call_soon_threadsafe(page.start, sound, text, connected, idle, typed, unclear, sure)
     if connected.wait(10) and page and page.connected_ok:
         return True
     rest()
@@ -767,12 +767,13 @@ class Page:
         finally:
             await self.close_warm(opener)
 
-    def start(self, sound=b"", text="", connected=None, idle=None, typed=False, unclear=False):
+    def start(self, sound=b"", text="", connected=None, idle=None, typed=False, unclear=False, sure=False):
         # connected: set once Google answered (or failed), so main.py knows whether Live took the command
         # typed: the text is their own typed command (kept as what they said), not M.I.N.D's announcement
         self.first_sound, self.first_text, self.stop_now, self.idle = sound, text, False, idle or talk_seconds()
         self.first_typed = typed
         self.unclear = unclear  # woken without clear words (Whisper didn't hear "Mind"): the first turn is checked too
+        self.sure = sure  # the ears heard "Mind, <command>" in the owner's own voice: it IS for M.I.N.D
         self.connected, self.connected_ok = connected, False
         self.wanted.set()
 
@@ -1096,6 +1097,12 @@ class Page:
                     # A TYPED message is always for M.I.N.D ("i need to text my sir" was taken as room talk)
                     answers.append(types.FunctionResponse(id=call.id, name=call.name, response={
                         "result": "The owner TYPED this to you, so it IS for you. Answer it now (if it's unclear, ask what they mean)."}))
+                    continue
+                if call.name == "not_for_me" and getattr(self, "sure", False) and self.turn_number == 0:
+                    # The ears already proved this one: Whisper heard "Mind, <command>" in the owner's own
+                    # voice. ("Mind, open dchat" was thrown away as room talk, 2026-12-25 8:07 PM.)
+                    answers.append(types.FunctionResponse(id=call.id, name=call.name, response={
+                        "result": "They said your name and this IS for you. Do it now (if the words are unclear, ask what they mean)."}))
                     continue
                 if call.name == "not_for_me":
                     self.quiet = True  # muted till this turn ends; it doesn't keep the talk awake either

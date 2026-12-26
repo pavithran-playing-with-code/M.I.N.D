@@ -322,6 +322,12 @@ class Change(BaseModel):
     key: str
     value: object = None
 
+@app.get("/api/version")
+def which_version():
+    # "Am I up to date?" - shown in the Control Center, and on the phone's Controls
+    import updater
+    return updater.status()
+
 @app.get("/api/settings")
 def get_settings():
     import settings

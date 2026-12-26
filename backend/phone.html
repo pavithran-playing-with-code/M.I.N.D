@@ -27,6 +27,7 @@
   .dot.off { background: var(--red); box-shadow: 0 0 8px var(--red); }
   .grow { flex: 1; }
   .power { padding: 5px 12px; font-size: 13px; border-radius: 20px; color: #3dff9a; border-color: #1f5c3f; }
+  .bell { padding: 4px 9px; font-size: 15px; line-height: 1; border-radius: 20px; }
   .power.off { color: var(--dim); border-color: var(--line); }
   .dot.sleep { background: #ffb02e; box-shadow: 0 0 8px #ffb02e; }
   .away { margin: 10px 12px 0; padding: 10px 12px; border: 1px solid var(--red); border-radius: 10px; display: flex; flex-direction: column; gap: 2px; }
@@ -249,7 +250,6 @@
   .sheet-buttons button { min-width: 96px; }
   .sheet-buttons .yes { color: var(--cyan); border-color: var(--cyan); }
   .sheet-buttons .yes.danger { color: var(--red); border-color: var(--red); }
-  .help { width: 30px; height: 30px; padding: 0; border-radius: 50%; color: var(--cyan); font-weight: 700; flex: none; }
   .filelist { display: flex; flex-direction: column; gap: 6px; }
   .sending { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
   .sending .fname { overflow-wrap: anywhere; }
@@ -337,6 +337,10 @@
   .mail-back { align-self: flex-start; }
   .mail-compose textarea { min-height: 200px; resize: vertical; }
   .mail-empty { color: var(--dim); text-align: center; padding: 30px 10px; }
+  .vline { font-weight: 600; color: #cfe9f5; }
+  .vline.new { color: var(--cyan); }
+  .vsub { margin-top: 2px; font-size: 12px; opacity: 0.6; }
+  .sheet h4 { margin: 14px 0 4px; font-size: 14px; color: var(--cyan); }
 </style>
 </head>
 <body>
@@ -344,7 +348,7 @@
 <div class="top">
   <span class="brand">M.I.N.D</span><span class="dot" id="dot"></span>
   <span class="grow"></span><span class="status" id="status"></span>
-  <button class="help" id="helpBtn" aria-label="How to use this page">?</button>
+  <button class="bell hidden" id="noticesOpen" title="Notifications">🔔</button>
   <button class="power hidden" id="power">Online</button>
 </div>
 <div class="away hidden" id="away">
@@ -552,7 +556,7 @@
       <span>Get M.I.N.D's alerts, reminders and "Claude is done" on this phone</span>
       <button id="notifyOn">Turn on notifications</button>
     </div>
-    <div class="mind-row"><div class="mind-state" id="mindState" data-s="waiting">…</div><button class="mail-pill" id="notesOpen">📝</button><button class="mail-pill" id="noticesOpen">🔔</button><button class="mail-pill" id="mailOpen">📧 Mail<b id="mailCount" class="hidden"></b></button></div>
+    <div class="mind-row"><div class="mind-state" id="mindState" data-s="waiting">…</div><button class="mail-pill" id="notesOpen">📝</button><button class="mail-pill" id="mailOpen">📧 Mail<b id="mailCount" class="hidden"></b></button></div>
     <div class="messages" id="messages"></div>
     <div class="ask">
       <button class="mic" id="ideas" title="What can I say?">💡</button>
@@ -770,6 +774,7 @@ function online(yes) {
   $('dot').classList.toggle('off', !yes || mindIsOff)
   $('away').classList.toggle('hidden', yes)
   $('power').classList.toggle('hidden', !yes || !key)
+  $('noticesOpen').classList.toggle('hidden', !yes || !key)
   if (yes && $('status').textContent === 'Failed to fetch') say('')
 }
 function showMind(on) {
@@ -787,6 +792,7 @@ async function checkMind() {
     if (mindIsOff) { showOff(false); say('M.I.N.D is on') }
     online(true); showMind(data.online); wearTheme(data.theme)
     appLine = !!data.app_line
+    if (data.version) { versions = data.version; fillVersion() }
     $('locked').classList.toggle('hidden', !data.locked)
   } catch (e) { if (e.message !== 'Locked') online(false) }
 }
@@ -797,7 +803,51 @@ $('power').onclick = async () => {
 // ---------- the M.I.N.D app itself ----------
 // Built on your own laptop and downloaded from it: never from a shop, never from the internet.
 let appLine = false   // the laptop says whether the app's instant-alert line is really open
+let versions = null   // {mind: {...}, app: {...}} - "am I up to date?", shown in Controls
 let appAbout = null
+// "Am I on the latest?" - he asked (2026-12-25) to see this without hunting. Two plain lines:
+// which M.I.N.D the laptop runs, and whether THIS app is the newest one built there.
+function myAppVersion() {
+  try { return (MindApp.version() || '0|').split('|') } catch (e) { return ['0', ''] }
+}
+function versionRow() {
+  const box = document.createElement('div')
+  box.id = 'verBox'
+  fillVersion(box)
+  return box
+}
+// Filled again whenever the laptop answers, so it can never sit on "Checking..." forever
+function fillVersion(box) {
+  box = box || $('verBox')
+  if (!box) return
+  box.innerHTML = ''
+  if (!versions) { box.textContent = 'Checking\u2026'; return }
+  const there = versions.app || {}
+  const line = document.createElement('div')
+  line.className = 'vline'
+  const sub = document.createElement('div')
+  sub.className = 'vsub'
+  if (!inApp()) {
+    line.textContent = versions.mind.words || ''
+    sub.textContent = there.name ? 'M.I.N.D app ' + there.name + ' is ready on your laptop' : ''
+    box.append(line, sub)
+    return
+  }
+  const [code, name] = myAppVersion()
+  const older = there.version && Number(code) < Number(there.version)
+  line.className = 'vline' + (older ? ' new' : '')
+  line.textContent = older ? 'App ' + name + ' \u2192 ' + there.name + ' is ready'
+                           : 'App ' + name + ' \u00b7 up to date'
+  sub.textContent = 'Laptop: ' + (versions.mind.words || '')
+  box.append(line, sub)
+  if (older) {
+    const go = document.createElement('button')
+    go.textContent = 'Update the app'
+    go.onclick = () => { try { MindApp.update(); toast('Getting version ' + there.name + '\u2026', 'ok') } catch (e) { toast("Couldn't start it", 'bad') } }
+    box.appendChild(go)
+  }
+}
+
 async function getTheApp() {
   try {
     const about = appAbout || await (await api('app_version')).json()
@@ -1771,10 +1821,18 @@ const HELP = {
   laptop: ['Laptop', '<p><i>Top boxes</i>: battery, CPU, RAM and what is open on the laptop, live.</p><p><i>Quick actions</i>: screen off, lock. Music, volume and screenshots are in <i>Remote</i>.</p><p><i>Clipboard</i>: type or paste here, tap <i>Send to laptop</i>, then press Ctrl+V on the laptop. Copy on the laptop (Ctrl+C), tap <i>Get laptop\'s</i>, and it is copied on your phone.</p><p><i>Get from laptop</i>: search any file by name, see Recent ones, or Browse your folders. Tap a file to download it (any size, even movies) or play/view it right here.</p><p><i>Send to laptop</i>: pick photos or files; they go to Downloads › From M.I.N.D.</p><p>Also: <i>Share</i> from any app → M.I.N.D.</p>'],
   controls: ['Controls', '<p>Notifications for this phone, forgetting this phone, and all of M.I.N.D\'s settings (the same as the laptop\'s Control Center).</p>'],
 }
-$('helpBtn').onclick = () => {
-  const page = ['view', 'windows', 'talk', 'mail', 'laptop', 'remote', 'controls'].find((id) => !$(id).classList.contains('hidden')) || 'windows'
-  const [title, html] = HELP[page]
-  ask(title, html, 'Got it', false, '')
+// He asked (2026-12-26) for the ? to leave the header: it showed on every screen and never stopped
+// being in the way. Help is one row in Controls now, and it explains every page at once.
+function showHelp() {
+  const all = ['windows', 'view', 'talk', 'mail', 'laptop', 'remote', 'controls']
+    .map((id) => '<h4>' + HELP[id][0] + '</h4>' + HELP[id][1]).join('')
+  ask('How to use M.I.N.D', all, 'Got it', false, '')
+}
+function helpButton() {
+  const b = document.createElement('button')
+  b.textContent = 'Show me'
+  b.onclick = showHelp
+  return b
 }
 
 // ---------- The Laptop tab ----------
@@ -2350,6 +2408,8 @@ async function loadControls() {
         }
         loadControls()
       }))]),
+      row('Version', 'Which M.I.N.D you are on', versionRow()),
+      row('How to use M.I.N.D', 'What every tab and gesture does', helpButton()),
       ...(inApp() ? [row('Instant alerts', appLine
         ? 'On. The laptop talks straight to this app.'
         : 'NOT on yet. Allow M.I.N.D to run in the background in your phone settings, then reopen.',
@@ -2540,7 +2600,8 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   toast('New version of M.I.N.D: tap here to update', 'info', () => location.reload())
 })
 // Coming back to the app (it stays open in the background): check for a new version too
-document.addEventListener('visibilitychange', () => { if (!document.hidden) fetch('/phone', { cache: 'no-store' }).catch(() => {}) })
+// (only where a service worker exists: in the app this just re-downloaded the whole page for nothing)
+if (navigator.serviceWorker) document.addEventListener('visibilitychange', () => { if (!document.hidden) fetch('/phone', { cache: 'no-store' }).catch(() => {}) })
 if (qrSecret) { bootDone(); pairWith(qrSecret) }
 else if (!device) showPair()
 else if (key) { bootUp(); checkMind(); start() }

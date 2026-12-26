@@ -10,8 +10,6 @@ android/app/src/main/java/ai/mind/app/MainActivity.kt
 android/app/src/main/java/ai/mind/app/MindService.kt
 android/app/src/main/java/ai/mind/app/Upgrade.kt
 android/app/src/main/java/ai/mind/app/Vault.kt
-android/app/src/main/res/drawable/mind_back.xml
-android/app/src/main/res/drawable/mind_core.xml
 android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
 android/app/src/main/res/mipmap-hdpi/ic_launcher.png
@@ -126,8 +124,8 @@ backend/workspace.py
 backend/writing.py
 desktop/main.cjs
 desktop/preload.cjs
-dist/assets/index-Cwgv47sa.js
-dist/assets/index-gqwIyMsF.css
+dist/assets/index-CauG9_gR.js
+dist/assets/index-Ce1n_jCK.css
 dist/favicon.png
 dist/index.html
 eslint.config.js

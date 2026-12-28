@@ -1,6 +1,6 @@
 {
-  "version": 59,
-  "date": "2026-12-26",
-  "notes": "Phone app: the notification history (bell) is in the header now, left of the Online tag. Plus everything from 25-26 Dec: two lost voice commands fixed, YouTube full screen, no more Connected notifications, the app loads far faster, and every screen shows which version you are on.",
-  "from": "60d1f72ec5f37e36b3bcfe130d6019c2c678563e"
+  "version": 60,
+  "date": "2026-12-28",
+  "notes": "Phone app 1.12: a 5-minute wake-up that brings the alert line back after the phone kills it, so notifications stop arriving in a late batch. Gmail notifications can be switched off in Control Center.",
+  "from": "f6449988b913256c32a6513754c6231cbf42deb2"
 }

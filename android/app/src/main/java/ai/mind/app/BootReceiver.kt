@@ -8,6 +8,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (Vault.get(context, "key").isNotEmpty()) {
+            Heartbeat.schedule(context)
             MindService.start(context)
         }
     }

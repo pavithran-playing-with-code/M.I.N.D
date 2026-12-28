@@ -248,6 +248,7 @@ class MainActivity : AppCompatActivity() {
         fun paired(key: String) {
             if (key.length < 8) return
             Vault.put(this@MainActivity, "key", key)
+            Heartbeat.schedule(this@MainActivity)   // opening the app also re-arms the wake-up
             MindService.start(this@MainActivity)
         }
 

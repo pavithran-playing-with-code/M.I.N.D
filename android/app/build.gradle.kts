@@ -11,8 +11,8 @@ android {
         applicationId = "ai.mind.app"
         minSdk = 26          // Android 8: notification channels and the keystore both need it
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.11"
+        versionCode = 12
+        versionName = "1.12"
     }
     buildFeatures { buildConfig = true }   // (so the app can tell a test build from the real one)
 

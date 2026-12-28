@@ -58,6 +58,7 @@ class MindService : Service() {
     override fun onCreate() {
         super.onCreate()
         makeChannels()
+        Heartbeat.schedule(this)   // if this phone kills us, that wake-up is what brings us back
         startForeground(ME, livePost())
         // (livePost asks Android to defer it: a short-lived restart then shows nothing at all)
         connect()
@@ -65,6 +66,7 @@ class MindService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         wanted = true
+        Heartbeat.schedule(this)
         if (socket == null) connect()
         return START_STICKY   // Android brings it back if it ever has to stop us
     }

@@ -63,6 +63,12 @@
         </provider>
 
         <receiver
+            android:name=".InstallResult"
+            android:exported="false">
+            <intent-filter><action android:name="ai.mind.app.INSTALL_DONE" /></intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".HeartbeatReceiver"
             android:exported="false" />
 

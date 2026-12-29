@@ -191,12 +191,12 @@ class MainActivity : AppCompatActivity() {
         val mine = try {
             packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
         } catch (e: Exception) { 0 }
-        Upgrade.lookForOne(this, mine) { _, name ->
+        Upgrade.lookForOne(this, mine) { there, name ->
             runOnUiThread {
                 androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("New M.I.N.D app")
                     .setMessage("Version " + name + " is ready on your laptop. Install it?")
-                    .setPositiveButton("Install") { _, _ -> Upgrade.fetchAndOffer(this) }
+                    .setPositiveButton("Install") { _, _ -> Upgrade.offer(this, there) }
                     .setNegativeButton("Later", null)
                     .show()
             }
@@ -271,7 +271,10 @@ class MainActivity : AppCompatActivity() {
         /** The Update button in Controls: fetch the newer app from the laptop and hand it to Android. */
         @JavascriptInterface
         fun update() {
-            runOnUiThread { Upgrade.fetchAndOffer(this@MainActivity) }
+            val mine = try {
+                packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt()
+            } catch (e: Exception) { 0 }
+            runOnUiThread { Upgrade.offerLatest(this@MainActivity, mine) }
         }
     }
 }

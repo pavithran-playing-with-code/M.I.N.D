@@ -1,6 +1,6 @@
 {
-  "version": 60,
-  "date": "2026-12-28",
-  "notes": "Phone app 1.12: a 5-minute wake-up that brings the alert line back after the phone kills it, so notifications stop arriving in a late batch. Gmail notifications can be switched off in Control Center.",
-  "from": "f6449988b913256c32a6513754c6231cbf42deb2"
+  "version": 61,
+  "date": "2026-12-29",
+  "notes": "Phone app 1.14: the new app downloads before you tap Install, and a failed install now says why",
+  "from": "69243dc0b0cf97ff48d4f5a3f352ef9dac928e24"
 }
